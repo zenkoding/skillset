@@ -1,5 +1,5 @@
 name = "triage"
-description = "Triage open pull requests: triage-prs"
+description = "Triage open pull requests and issues: triage-prs, triage-issues"
 hosts = ["claude", "codex"]
 requires = ["development"]
 
