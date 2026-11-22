@@ -42,7 +42,7 @@ Build one **ticket** (whatever the tracker calls a unit of work: a feature, task
 
    When the host cannot spawn a subagent, stop before publishing and ask the user how to get a fresh reviewer; never fall back to reviewing it yourself. Done when every finding in the review has a route and the check exits 0 on the final commit.
 
-9. **Open the PR.** Push, and open one PR with `publish`. Its **How to test** lists the fresh-reader review among the checks that ran, with its finding counts. `publish` writes the title; its **Why** links the ticket, and its **How to test** starts from the plan's. The branch name carries the identifier, so trackers that link by branch still link the PR. Add the PR link to the ticket. Done when the PR is open and its Why links the ticket.
+9. **Open the PR.** Push, and open one PR with `publish`. Its **How to test** lists the fresh-reader review among the checks that ran, with its finding counts. Hand `publish` the report `address branch` wrote under the review: its answers and any findings still open go in the **Reviewer notes**. `publish` writes the title; its **Why** links the ticket, and its **How to test** starts from the plan's. The branch name carries the identifier, so trackers that link by branch still link the PR. Add the PR link to the ticket. Done when the PR is open and its Why links the ticket.
 
    A ticket whose plan's Approach has more than one step, or whose diff would be large ([work sizing](references/work-sizing.md)), becomes a stack that follows the Approach: one PR per step, each into its own base, each leaving the default branch working, each linked on the ticket. The ticket goes In Review when the first PR opens and Done when the last merges.
 

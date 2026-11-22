@@ -41,7 +41,7 @@ Tell the user the route and why in one line; a different call from the user wins
 
 ## 3. Draft
 
-Write the draft plan to a file before the grill, so the user can read it while answering: Context, Proposal and Approach in a few lines each, the predicted sizing, and the open decisions. Keep it short enough to argue with.
+Where the planning loop's step 3 posts the draft in chat, brief writes it to a file before the grill, so the user can read it while answering: Context, Proposal and Approach in a few lines each, the predicted sizing, and the open decisions. Keep it short enough to argue with.
 
 - **Where.** When `docs/contributing/docs.md` puts plans at a path in the repo, write the draft at that path. Otherwise write it to `.plans/<objective>.md` in the checkout you work in.
 - **A real file.** Never write it through a link that leaves the checkout, such as a `.docs` link to the private store: an editor or app that opens only the session's folders cannot follow it.
