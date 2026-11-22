@@ -13,11 +13,11 @@ It runs the [planning loop](references/planning-loop.md) at ticket level; the ou
 /brief <problem>
   1 read the ask and its context
   2 research the big unknowns       predict the sizing → route
-  3 draft the plan in chat          short, to argue with
-  4 grill the open decisions        settle the sizing
-  5 write the pair                  plan      → docs store, linked on the issue
+  3 draft the plan as a file        short, to argue with; the user reads it during the grill
+  4 grill the open decisions        settle the sizing; answers edit the file
+  5 write the pair                  plan      → the same file, in the plan template
                                     companion → <store>/notes/<objective>/
-  6 sign-off                        the user approves the plan → build
+  6 sign-off                        the user approves the plan → publish it → build
 ```
 
 ## 1. Read the ask
@@ -34,28 +34,42 @@ Done when you can say what exists today and where the ask lands in it, with a `p
 Research as the loop's step 2 says: answer small unknowns inline, and send an unknown that could change the plan and is too big to answer inline to `research`. Then predict the axes of [work sizing](references/work-sizing.md) and pick the route:
 
 - **Defect**: behaviour differs from what the code or docs promise. Next is `fix-bug` when installed, to establish the cause before any fix; without it, find the cause before changing anything. The fix then comes back here, sized like any other work.
-- **Trivial**: bounded scope, every axis low. Skip the grill. Write the **short plan** (Context, Proposal, Approach) on the issue, or in chat when there is none, and go to step 6.
+- **Trivial**: bounded scope, every axis low. Skip the grill. Write the **short plan** (Context, Proposal, Approach) on the issue, or in chat when there is none, and go to step 6. The trivial route writes no plan file.
 - **Non-trivial**: any high axis. Run steps 3 to 6.
 
 Tell the user the route and why in one line; a different call from the user wins.
 
 ## 3. Draft
 
-Post the draft plan in chat, short enough to argue with: Context, Proposal and Approach in a few lines each, the predicted sizing, and the open decisions.
+Write the draft plan to a file before the grill, so the user can read it while answering: Context, Proposal and Approach in a few lines each, the predicted sizing, and the open decisions. Keep it short enough to argue with.
+
+- **Where.** When `docs/contributing/docs.md` puts plans at a path in the repo, write the draft at that path. Otherwise write it to `.plans/<objective>.md` in the checkout you work in.
+- **A real file.** Never write it through a link that leaves the checkout, such as a `.docs` link to the private store: an editor or app that opens only the session's folders cannot follow it.
+- **Ignored.** For `.plans/`, run `git check-ignore -q .plans`. When nothing ignores it, add a `.plans` line to the file that `git rev-parse --git-path info/exclude` names. When a sandbox or guard blocks that write, show the user the line and the file, and go on. Never stage the directory.
+
+Post the file's path in chat with the open decisions. This file is the only copy of the plan until sign-off: every later change edits it.
 
 ## 4. Grill
 
-Run `grill` on the draft, seeded with the open decisions and each high axis. Then re-size: the settled axes and the why for each go in the plan's Risks section. When the grill turned the work trivial, say so and write the short plan instead.
+Run `grill` on the draft, seeded with the open decisions and each high axis. Name the plan file's path in every question, since the user may see only the question. Fold each answer into the file as it lands. Then re-size: the settled axes and the why for each go in the plan's Risks section. When the grill turned the work trivial, say so and write the short plan instead.
 
 ## 5. Write the pair
 
-- **The plan**, in the plan template, in the docs store where `docs/contributing/docs.md` says. Link it from the tracker issue; create the issue first when there is none and the user agrees. Without a docs store, the plan goes in the issue body.
+- **The plan**, in the plan template, rewritten in place in the draft's file.
 - **The companion** at `<store>/notes/<objective>/companion.md`, by the absolute store path the session-start hook prints: the commit, code pointers, per-step instructions and tests, the sizing call, and the grill's decision log. On a resumed objective, update it in place.
 
 The plan never links the companion. When they disagree, the plan wins; edit both in the same pass.
 
 ## 6. Sign-off
 
-Show the user the plan and ask for sign-off. Apply wording rounds to both documents. On sign-off, the next step is `build` when installed (with the ticket), otherwise test-first (the `tdd` skill when installed); for work that isn't code, do it directly.
+Show the user the plan file's path and ask for sign-off. Apply wording rounds to the file and the companion.
 
-Done when the user has signed off the plan, the plan is linked on the issue, and the companion is written.
+On sign-off, publish the plan where `docs/contributing/docs.md` says plans live, and link it from the tracker issue; create the issue first when there is none and the user agrees. Without a docs store, the plan goes in the issue body. Keep one copy:
+
+- A draft already at the repo's plan path stays there.
+- A draft in `.plans/` is deleted once its content is in the published plan.
+- When there is nowhere to publish it (no issue and no plan path), move the file to `<store>/notes/<objective>/plan.md`, next to the companion, so it outlives the worktree. `build` when installed reads it there.
+
+Then the next step is `build` when installed (with the ticket, or the plan's path when there is no ticket), otherwise test-first (the `tdd` skill when installed); for work that isn't code, do it directly.
+
+Done when the user has signed off the plan, the plan is published and linked on the issue (or moved into the notes when there is nowhere to publish it), no copy is left in `.plans/`, and the companion is written.

@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a GitHub pull request for product fit, rationale, approach, security and bugs, show the summary, and post it to the PR as one GitHub review once confirmed. Use when asked to review a PR, or from a PR review routine; not for branches or uncommitted changes without a PR.
+description: Review a GitHub pull request for product fit, rationale, approach, security and bugs, show the summary, and post it to the PR as one GitHub review once confirmed. Use when asked to review a PR, or from a PR review routine. Branch mode (/review branch <base> [ticket]) reviews committed work before a PR exists and returns the review without posting; build runs it in a fresh subagent. Not for uncommitted changes.
 compatibility: Requires Git and a readable checkout; authenticated gh for pull requests. Parallel subagents are optional.
 ---
 
@@ -8,17 +8,22 @@ compatibility: Requires Git and a readable checkout; authenticated gh for pull r
 
 Produce a review whose every finding is real, located, and worth the author's time. Be pragmatic: perfect is the enemy of good. A short review with three confirmed defects beats a long one padded with style notes, and "no findings" is a valid result.
 
-Arguments: the PR number or URL, then `post` for an unattended run (a routine) that posts without asking. Without `post`, show the review and post it only after the user confirms.
+Arguments, in one of two modes:
+
+- **PR mode**: the PR number or URL, then `post` for an unattended run (a routine) that posts without asking. Without `post`, show the review and post it only after the user confirms.
+- **Branch mode**: `branch <base> [ticket]`, where the ticket is an identifier, URL or plan file path. It reviews the current branch's commits against the base, for a reviewer that has no PR to look at yet (`build` runs it in a fresh subagent before publishing). It returns the review and nothing else: it posts nothing, changes no label, writes no file and asks the user nothing. The steps below say where it differs.
 
 ## 1. Scope the change
 
-Resolve the PR (`gh pr view`, `gh pr diff`); a URL resolves to its number first. Diff against the PR's own base: in a stack that is the PR below it, so review only this slice. Record the head SHA and check it out (`gh pr checkout <pr>`, in a worktree when the checkout has other work) so you can read whole files. Without a PR, stop and say so: this skill reviews PRs only.
+**Branch mode.** Diff the current branch against the merge base with `<base>` (`git diff <base>...HEAD`), and record the head SHA. Stop and say so when the diff is empty. Review only what is committed, and say in the review when the working tree had uncommitted changes. Skip the PR checks in the next two paragraphs (draft, state, marker and re-review) and continue from the RFC check.
+
+**PR mode.** Resolve the PR (`gh pr view`, `gh pr diff`); a URL resolves to its number first. Diff against the PR's own base: in a stack that is the PR below it, so review only this slice. Record the head SHA and check it out (`gh pr checkout <pr>`, in a worktree when the checkout has other work) so you can read whole files. Without a PR, stop and say so, and name branch mode for work that has no PR yet.
 
 Stop without reviewing when the PR is a draft, closed or merged, or the diff is empty. Also stop when a review carrying the `<!-- review-pr -->` marker already exists on the head SHA. A review on an older head means this is a re-review: review only the commits since that head, and never repeat a finding already posted.
 
-When the PR adds or changes an RFC, review its design with the [RFC checklist](references/rfc-checklist.md) in step 3 instead of the code checks.
+When the change adds or changes an RFC, review its design with the [RFC checklist](references/rfc-checklist.md) in step 3 instead of the code checks.
 
-Size the change with [work sizing](references/work-sizing.md): judge Risk, Complexity and Taste on the diff and the PR's What, note its door (one-way or two-way), and count its lines.
+Size the change with [work sizing](references/work-sizing.md): judge Risk, Complexity and Taste on the diff and the PR's What (the commit messages in branch mode), note its door (one-way or two-way), and count its lines.
 
 Done when you can state in two sentences what the change is meant to do and which files carry the risk.
 
@@ -26,8 +31,8 @@ Done when you can state in two sentences what the change is meant to do and whic
 
 Read, before judging anything:
 
-- **The PR body.** Its `### Reviewer notes` (written by `publish`): start from the Merge danger and, when present, the Verdict, Must check items and High files, then verify the rest of the diff rather than trusting the notes. Its How to test steps are what a reviewer would run.
-- **The intent.** The linked issue, or the tracker's plan when the repo uses one: `docs/contributing/issues.md` says where plans live and how to find one from a branch name, PR title or body, and `docs/agents/issue-tracker.md` has the commands to read one. Its acceptance criteria (**Done when** or similar) are what the change is judged against.
+- **The PR body** (PR mode; branch mode has none, and the commit messages stand in for it). Its `### Reviewer notes` (written by `publish`): start from the Merge danger and, when present, the Verdict, Must check items and High files, then verify the rest of the diff rather than trusting the notes. Its How to test steps are what a reviewer would run.
+- **The intent.** In branch mode, the ticket or plan file from the arguments, read in full; without one, say the review has no stated intent. In PR mode, the linked issue, or the tracker's plan when the repo uses one: `docs/contributing/issues.md` says where plans live and how to find one from a branch name, PR title or body, and `docs/agents/issue-tracker.md` has the commands to read one. Its acceptance criteria (**Done when** or similar) are what the change is judged against.
 - **The rules.** `REVIEW.md` at the repo root, else the [default rules](references/review-rules.md) (and suggest `/setup-repo review` to write a `REVIEW.md` from them). Then `AGENTS.md`, `CONTRIBUTING.md` and the docs it points to for the touched area, `CONTEXT.md`, `VISION.md` when the repo has one, and the decision history of the area (`git log -S '<term>'`; PR bodies record each decision's why).
 - **The code.** Each touched file around the changed lines, not only the hunks; callers of changed interfaces; recent history. Run the project's build, lint and tests when that is cheap and safe; record what ran and the result.
 
@@ -88,13 +93,17 @@ When a finding is **codifiable** ([work sizing](references/work-sizing.md)), end
 <what ran; what was not checked>
 ```
 
+Branch mode leaves out the `<!-- review-pr -->` marker line, since the review is never posted.
+
 Each finding is `Label: <mechanism, then the ask>` with its `path:line`, in two to four sentences. Use a `suggestion` block for a concrete one-line change. State conclusions, not process. A clean change gets the counts line, the intent and a one-line verdict.
 
 **Verdict** is `merge` only when nothing is `Crucial`, every checkable criterion is met, and a one-way door has a stated rollback or migration plan. It is a recommendation: never merge, approve or request changes yourself.
 
 ## 6. Deliver
 
-Publishing follows the [posting guide](references/posting.md): one `COMMENT` review on the head SHA, then remove the `ready-for-agent` label when the PR has it.
+**Branch mode.** Return the whole review from step 5 as your final message, with every finding's label and `path:line`: the caller sees only that message. Post nothing, change no label, write no file and ask nothing; findings you could not verify are dropped, as in a `post` run. Done when the review is returned.
+
+**PR mode.** Publishing follows the [posting guide](references/posting.md): one `COMMENT` review on the head SHA, then remove the `ready-for-agent` label when the PR has it.
 
 **With a person.** Show the summary: the counts, the verdict and every `Crucial` and `Important` finding with its `path:line`. Ask whether to post it. Post on a yes, applying any edits the user asks for first; on a no, post nothing. Nothing is saved to the repo either way.
 
