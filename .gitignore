@@ -37,6 +37,7 @@ target/
 
 
 # Local-only docs
+.plans/
 docs/reviews
 docs/specs
 docs/investigations
