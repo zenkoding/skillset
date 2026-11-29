@@ -77,7 +77,7 @@ A reviewed, green PR merges without a person only when **every** line holds:
 
 - every [work sizing](work-sizing.md) axis is low, judged on the diff and the PR's What, and the change is a two-way door;
 - CI is green on the head commit;
-- the latest review on the head commit found no `Crucial` or `Important` issue, and no change request stands;
+- the latest review on the head commit found no `Crucial` or `Important` issue, and no change request stands. A review by the PR's own author counts too, such as a `review` routine posting from the account that opened the PR; the sizing line is what keeps risky changes with a person;
 - no review thread is unresolved;
 - its base is the default branch and it has no merge conflict.
 
