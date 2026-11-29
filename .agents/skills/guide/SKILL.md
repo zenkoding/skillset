@@ -10,7 +10,7 @@ Two jobs in one entry point: explain the workflow, and route to the next step. T
 
 ## Which skills are installed
 
-List the skill directories the host reads (`~/.claude/skills/` for Claude Code; `~/.agents/skills/` or `~/.codex/skills/` for Codex). Every answer names only those skills; a loop with none installed is left out, or mentioned once as a set the user could add.
+List the skill directories the host reads, in the repo and in the home directory (`.claude/skills/` and `~/.claude/skills/` for Claude Code; `.agents/skills/`, `~/.agents/skills/` or `~/.codex/skills/` for Codex). Every answer names only those skills; a loop with none installed is left out, or mentioned once as a set the user could add.
 
 ## Explain
 
