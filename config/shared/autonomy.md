@@ -1,6 +1,6 @@
 # Autonomy
 
-What an agent may do when no person is watching, and when it must stop. `build`, `address`, `review` and the routines that run them read this file, so every unattended run follows the same rules.
+What an agent may do when no person is watching, and when it must stop. Every skill that can run unattended links this file, so every unattended run follows the same rules.
 
 ## Unattended runs
 
@@ -22,7 +22,7 @@ Within the plan's scope, an unattended run may:
 - file follow-up issues (below) and set the labels the repo's tracker doc defines;
 - answer the plan's **Open questions** and tick its **Done when** boxes.
 
-It never merges, approves, force-pushes, pushes to the default branch, closes an issue or PR, changes repository settings, or edits another PR. Merging belongs to a person or to the merge gate (`triage-prs` when installed).
+It never merges, approves, force-pushes, pushes to the default branch, closes an issue or PR, changes repository settings, or edits another PR. Merging belongs to a person, or to a merge gate the repo runs on purpose.
 
 ## Stop conditions
 
@@ -40,7 +40,7 @@ To stop: leave the work as it is (commit, never discard), release the claim, com
 
 A review finding that needs a person's call (the **Ask** route in `address`) is split by its [semantic label](semantic-labels.md):
 
-- **`Crucial` or `Important`**: leave the code as it is, list the finding in the PR's **Reviewer notes** with the action you would take, and label the PR `ready-for-human`. The merge gate won't merge it.
+- **`Crucial` or `Important`**: leave the code as it is, list the finding in the PR's **Reviewer notes** with the action you would take, and label the PR `ready-for-human`, which keeps it with a person.
 - **`Suggestion`, `Hint` or `Remark`**: file it as a follow-up issue, reply on its thread with the issue link, and let the PR go on.
 
 ## Follow-up issues
@@ -55,7 +55,7 @@ Triage (`triage-issues` when installed) judges what you filed; don't label follo
 
 ## Claims
 
-Before acting on a PR or issue, an unattended run claims it with the `agent-working` label, and removes the label when it finishes or stops. Skip anything another run holds. A claim older than 2 hours (the time the label was added, from the issue's events) is stale: take it over and say so in your comment.
+Before acting on a PR or issue, an unattended run claims it with the `agent-working` label, and removes the label when it finishes or stops. Skip anything another run holds. A skill called by another skill in the same run (`build` calling `address`) works under its caller's claim; a restarted run waits for the stale rule below. A claim older than 2 hours (the time the label was added, from the issue's events) is stale: take it over and say so in your comment.
 
 ## Budgets
 

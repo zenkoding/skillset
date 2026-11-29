@@ -1,6 +1,6 @@
 ---
 name: address
-description: "Address what stands between a pull request and merge: triage review findings against the review criteria, fix what needs no judgement, bring the rest to the user through grill, fix failing CI and base-branch conflicts, then refresh the PR body and hand back for re-review. Never merges. Run as /address <PR number or URL>, or as /address branch [review file] on a branch review before a PR exists."
+description: "Address what stands between a pull request and merge: triage review findings against the review criteria, fix what needs no judgement, bring the rest to the user through grill (or, unattended, route it by label to a person or a follow-up issue), fix failing CI and base-branch conflicts, then refresh the PR body and hand back for re-review. Never merges. Run as /address <PR number or URL>, or as /address branch [review file] on a branch review before a PR exists."
 compatibility: Requires Git, a writable checkout and project verification tools; authenticated gh for pull requests.
 ---
 
@@ -21,7 +21,7 @@ Work through one PR's blockers, verify the result, refresh the PR body against t
 
 When no person can answer in time (a routine, or `build` working a signed-off plan), the run is unattended and follows the [autonomy rules](references/autonomy.md): their authorization, stop conditions, claim, round cap, `hold` label and undo note apply on top of the steps below. The differences:
 
-- **Claim.** Skip a PR labelled `hold` or claimed by another run; otherwise claim it before step 1.
+- **Claim.** In PR mode, skip a PR labelled `hold` or claimed by another run; otherwise claim it before step 1. Branch mode has no PR to claim.
 - **Ask route.** Never run `grill`. Split each Ask finding by its label as the autonomy rules say: `Crucial` and `Important` go in the **Reviewer notes** with the action you propose and the PR gets `ready-for-human`; `Suggestion`, `Hint` and `Remark` become follow-up issues, with the link on their thread. In branch mode, write both kinds into the report, so `publish` carries the first kind into the Reviewer notes and labels the PR.
 - **Owner requests.** A request from the PR's owner on a thread is still their call: fix it unless it moves the PR off its intent, and then treat it as a `Crucial` Ask finding.
 - **Push.** After pushing, post the undo note. Release the claim when the run ends, however it ends.
