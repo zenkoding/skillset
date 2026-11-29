@@ -18,9 +18,9 @@ Arguments, in one of three modes:
 
 A sweep is unattended and follows the [autonomy rules](references/autonomy.md) for claims, the `hold` label and its budget.
 
-1. Find the review label. It is the label `docs/contributing/issues.md` names for agent work, else `ready-for-agent` when `gh label list` shows it. When neither exists, the repo uses no review label.
-2. List open PRs that carry it, with their head SHA: `gh pr list --state open --label <review label> --limit 200 --json number,isDraft,labels,headRefOid,updatedAt`. Without a review label, drop `--label` and keep every non-draft PR. `address` re-adds the label after it pushes fixes, so a PR that needs a re-review is back in this list.
-3. Drop a PR labelled `hold` or claimed by another run, and one that already has a `<!-- review-pr -->` review on its head SHA (remove its stale review label).
+1. Find the review label. It is the label `docs/contributing/issues.md` names for agent work, else `ready-for-agent` when the repo has it (`gh api repos/{owner}/{repo}/labels/ready-for-agent` answers instead of 404). When neither exists, the repo uses no review label.
+2. List open PRs over REST, which works where GraphQL is blocked: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --jq '.[] | {number, draft, updated_at, sha: .head.sha, labels: [.labels[].name]}'`. Keep those that carry the review label; without one, keep them all. `address` re-adds the label after it pushes fixes, so a PR that needs a re-review is back in this list.
+3. Drop a draft, a PR labelled `hold` or claimed by another run, and one that already has a `<!-- review-pr -->` review on its head SHA (remove its stale review label).
 4. Take them oldest update first, up to the sweep budget (5 PRs by default). Claim each, run steps 1 to 6 in PR mode with `post`, and release the claim.
 
 A sweep never merges, approves, requests changes or pushes. It changes labels only as these rules say: the `agent-working` claim, removing the review label after posting or when it is stale, and `ready-for-human` when a run stops. Merging stays with a person or the repo's merge gate.

@@ -29,4 +29,4 @@ The event is always `COMMENT`: a person approves and merges.
 ## After posting
 
 - Read back `gh api repos/{owner}/{repo}/pulls/<pr>/reviews` and confirm exactly one `<!-- review-pr -->` review on the head SHA.
-- Remove the label: `gh api -X DELETE repos/{owner}/{repo}/issues/<pr>/labels/ready-for-agent` (a 404 means it wasn't there).
+- Remove the review label (`ready-for-agent` unless `docs/contributing/issues.md` names another): `gh api -X DELETE repos/{owner}/{repo}/issues/<pr>/labels/<review label>` (a 404 means it wasn't there).
