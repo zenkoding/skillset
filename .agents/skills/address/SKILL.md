@@ -33,7 +33,7 @@ When no person can answer in time (a routine, or `build` working a signed-off pl
 
 - **Claim.** In PR mode, skip a PR labelled `hold` or claimed by another run; otherwise claim it before step 1. Branch mode has no PR to claim.
 - **Round cap.** Count the `<!-- agent-undo -->` comments on the PR. At 3 or more, don't fix: take the autonomy stop path (comment, label `ready-for-human`). The count lives on the PR, so the cap holds across runs and sessions.
-- **Ask route.** Never run `grill`. Split each Ask finding by its label as the autonomy rules say: `Crucial` and `Important` go in the **Reviewer notes** with the action you propose and the PR gets `ready-for-human`; `Suggestion`, `Hint` and `Remark` become follow-up issues, with the link on their thread. In branch mode, write both kinds into the report, so `publish` carries the first kind into the Reviewer notes and labels the PR.
+- **Ask route.** Never run `grill`. Split each Ask finding by its label as the autonomy rules say: `Crucial` and `Important` go in the **Reviewer notes** with the action you propose and the PR gets `ready-for-human`; `Suggestion`, `Hint` and `Remark` become follow-up issues, with the link on their thread. In branch mode, write both kinds into the report: `publish` carries the first kind into the Reviewer notes and labels the PR, and files the second kind as follow-up issues once the PR exists.
 - **Owner requests.** A request from the PR's owner on a thread is still their call: fix it unless it moves the PR off its intent, and then treat it as a `Crucial` Ask finding.
 - **Push.** After pushing, post the undo note. Release the claim when the run ends, however it ends.
 
