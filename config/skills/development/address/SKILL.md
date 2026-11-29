@@ -1,12 +1,21 @@
 ---
 name: address
-description: "Address what stands between a pull request and merge: triage review findings against the review criteria, fix what needs no judgement, bring the rest to the user through grill, fix failing CI and base-branch conflicts, then refresh the PR body and hand back for re-review. Never merges. Run as /address <PR number or URL>."
-compatibility: Requires Git, authenticated gh, a writable checkout, and project verification tools.
+description: "Address what stands between a pull request and merge: triage review findings against the review criteria, fix what needs no judgement, bring the rest to the user through grill, fix failing CI and base-branch conflicts, then refresh the PR body and hand back for re-review. Never merges. Run as /address <PR number or URL>, or as /address branch [review file] on a branch review before a PR exists."
+compatibility: Requires Git, a writable checkout and project verification tools; authenticated gh for pull requests.
 ---
 
 # Address a PR
 
 Work through one PR's blockers, verify the result, refresh the PR body against the final diff, and hand it back to review. You make the PR mergeable; a person merges it.
+
+## Branch mode
+
+`/address branch [review file]` works on the current branch before it has a PR: `build` runs it on the review a fresh subagent returned from `review branch`. The review file defaults to `<store>/notes/<objective>/review.md`. The steps below apply, with these differences:
+
+- **Scope.** The findings come from the review file, not from PR threads. There are no CI results or base conflicts to fix; the check command stands in for CI. Done for step 1 when you hold the branch, its head SHA and every finding in the file.
+- **Triage.** Every finding gets a route, as in step 2. An **Answer** has no thread to reply on: record the answer in the report below, so `publish` can carry it into the PR's Reviewer notes.
+- **Fix and verify.** Fix and run the checks as in steps 3 and 4, then commit the verified fixes locally. Never push, reply or post.
+- **Hand back.** Skip step 5. Return to the caller a report with each finding, its route, and what changed or why not; the commits made; the check results; and the findings still waiting on the user. Write the report under the findings in the review file.
 
 ## 1. Establish scope
 

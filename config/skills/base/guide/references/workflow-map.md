@@ -25,17 +25,19 @@ One ticket, from problem to merged PR.
 
 ```
 brief ──> grill ──> build ──> publish ──> review ──> address ──> (merge) ──> debrief
-plan +    settled   tdd,      PR with     labelled   fixes,                  decisions,
-companion decisions checks    reviewer    findings   re-review               friction
-                              notes
+plan      settled   tdd,      PR with     labelled   fixes,                  decisions,
+file +    decisions checks,   reviewer    findings   re-review               friction
+companion           fresh-    notes
+                    reader
+                    review
 ```
 
-- `brief`: research, draft, grill and sign off a plan; trivial work gets a short plan on the issue.
+- `brief`: research, draft the plan as a file the user reads during the grill, grill and sign off; trivial work gets a short plan on the issue.
 - `grill`: settle open decisions one question at a time, with a recommendation each.
-- `build`: build one ticket test-first (`tdd`) to an open PR.
+- `build`: build one ticket test-first (`tdd`), have a fresh subagent review the branch (`review branch`), fix its findings (`address branch`), then open the PR.
 - `publish`: open the PR with What, Why, How to test and Reviewer notes; mark it ready once CI is green.
-- `review`: review a PR and post labelled findings (Crucial, Important, Suggestion, Question, Hint, Remark).
-- `address`: fix what review found and what CI reports, refresh the PR body, hand back for re-review. Never merges.
+- `review`: review a PR and post labelled findings (Crucial, Important, Suggestion, Question, Hint, Remark); in branch mode, review a branch and return the findings without posting.
+- `address`: fix what review found and what CI reports, refresh the PR body, hand back for re-review; in branch mode, fix a branch review's findings locally. Never merges.
 - `test`: run the plan's How to test steps against a fresh build and post a verdict per step.
 - `debrief`: at the end, report decisions, lessons and friction, and file them.
 
