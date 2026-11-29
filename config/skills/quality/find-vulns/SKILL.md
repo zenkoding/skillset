@@ -41,7 +41,7 @@ Done when every finding to report has a local proof, or a stated reason it can't
 
 Follow the [find rules](references/find-rules.md) for evidence, budget and dedupe, with one change: the destination.
 
-- **Public repo**: open a draft repository security advisory, not an issue: `gh api -X POST repos/<owner>/<repo>/security-advisories` with the summary, the find rules' body as the description, the severity and the affected package when there is one. Its fix goes through the advisory's temporary private fork, never a public PR.
+- **Public repo**: open a draft repository security advisory, not an issue: `gh api -X POST repos/<owner>/<repo>/security-advisories` with `summary`, `description` (the find rules' body), `severity` and `vulnerabilities`. The API requires `vulnerabilities`: list the affected package when there is one, otherwise send an empty array. Its fix goes through the advisory's temporary private fork, never a public PR.
 - **Private repo**: file an issue per the find rules with the lane label `security`.
 - **No permission for advisories**: stop and give the user the findings in chat for them to report; never fall back to a public issue.
 

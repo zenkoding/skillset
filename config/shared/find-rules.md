@@ -22,7 +22,7 @@ Search the tracker for open and recently closed issues about the same location o
 
 ## Filing
 
-File each finding through the operations in `docs/agents/issue-tracker.md`, labelled with the needs-triage role and the skill's lane label (the label strings in `docs/contributing/issues.md` win). The body:
+File each finding through the operations in `docs/agents/issue-tracker.md`, labelled with the needs-triage role and the skill's lane label (the label strings in `docs/contributing/issues.md` win). When the lane label doesn't exist in the repo yet, create it once (`gh label create <name>` on GitHub, or the tracker's equivalent), then file, and say in the report that you created it. The body:
 
 ```markdown
 ## What
