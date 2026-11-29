@@ -12,7 +12,7 @@ GREEN := $(shell printf '\033[0;32m')
 YELLOW := $(shell printf '\033[1;33m')
 NC := $(shell printf '\033[0m')
 
-.PHONY: help install git-setup check-docs build lint test test/go test/json validate
+.PHONY: help install git-setup repo-skills check-docs build lint test test/go test/json validate
 
 # Sandboxed tool binaries (version-pinned, never pollutes system PATH)
 BIN_DIR := target
@@ -73,6 +73,10 @@ test/json: ## Validate all JSON config files
 	done; \
 	if [ "$$failed" -eq 1 ]; then exit 1; fi
 	@echo "$(GREEN)✓$(NC) JSON validation passed"
+
+repo-skills: ## Regenerate the repo's own skills, instructions and hook (.agents/, .claude/skills/) from config/
+	@go test ./internal/catalog -run TestRepoSkillsCurrent -count=1 -update
+	@echo "$(GREEN)✓$(NC) Repo-scoped skills regenerated"
 
 check-docs: ## Verify harness docs are free of drift-prone counts/stamps
 	@./scripts/check-doc-rot.sh

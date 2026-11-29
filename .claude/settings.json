@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x ~/.claude/hooks/project-knowledge.sh ] || exec \"$CLAUDE_PROJECT_DIR/.agents/skillset/base/hooks/project-knowledge.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

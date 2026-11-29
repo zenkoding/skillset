@@ -2,9 +2,17 @@
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it indexes the dev docs, and everything a human contributor needs applies to you too.
 
+## Skills and instructions
+
+This repo carries its own skillset install, so the workflow skills work on a fresh clone with nothing installed at user level.
+
+- Skills: `.agents/skills/<name>/`, linked from `.claude/skills/`.
+- Instructions: @.agents/skillset/instructions.claude.md
+- Codex does not expand imports: read `.agents/skillset/instructions.codex.md` at session start.
+- These files and `.agents/skillset/base/hooks/` are generated from `config/`. Edit the source under `config/` and run `make repo-skills`; `make validate` fails when they drift.
+
 ## Agent-only rules
 
-- At session start, invoke `i-have-adhd` before the first substantive response. If this host has no skill invocation tool, read the installed `i-have-adhd/SKILL.md` and apply it. Keep it active throughout the session, including after compaction, unless the user says "stop adhd mode" or "normal mode".
 - Run `make install` to build the binary from this checkout. Preview with `skillset --catalog "$PWD/config" plan` before installing anything into `$HOME`.
 - For issue tracker operations, follow [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 - Write commit messages and PR titles as Conventional Commits, in the format `CONTRIBUTING.md` gives. Never use `--no-verify` to get past the `commit-msg` hook.
