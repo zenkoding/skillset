@@ -27,6 +27,8 @@ Done when the baseline is reproducible within a known noise band.
 
 Profile the benchmark with the language's standard profiler (CPU, then allocations or memory as the metric demands). Confirm the cost sits where the issue says; when it doesn't, comment on the issue with what you measured and stop.
 
+Done when the profile confirms where the issue says the cost sits, or you have commented and stopped.
+
 ## 4. Size the change
 
 Form a hypothesis for why it is slow and the smallest change that tests it. Size that change with [work sizing](references/work-sizing.md).
