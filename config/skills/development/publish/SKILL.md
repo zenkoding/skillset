@@ -30,7 +30,7 @@ A new PR goes from draft to ready only once it checks out:
 
 1. **Verify.** Re-read the title and body against the final diff and the repo's conventions ([authoring guidance](references/pr-authoring-format.md)), and fix what is off.
 2. **Wait for CI**, when the repo has any, on the pushed head. Pending is not green. When it fails, stop here: the PR stays a draft, and the result names the failing check.
-3. **Flip and label.** Mark the PR ready for review and add the review label the repo uses: `ready-for-human` when the Merge danger is a one-way door or the user asked for a person's review, otherwise `ready-for-agent`. The repo's triage-label docs win over this default.
+3. **Flip and label.** Mark the PR ready for review and add the review label the repo uses: `ready-for-human` when the Merge danger is a one-way door, the user asked for a person's review, or a report handed in (from `address branch`) leaves a `Crucial` or `Important` finding open; otherwise `ready-for-agent`. The repo's triage-label docs win over this default.
 
 An existing PR keeps its draft or ready state unless the user asks to change it.
 

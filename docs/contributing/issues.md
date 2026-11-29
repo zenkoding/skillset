@@ -27,5 +27,7 @@ Assign the issue to yourself before you start. Include the issue number in the b
 | `ready-for-agent` | Fully specified; an agent can pick it up |
 | `ready-for-human` | Needs a person to implement or decide |
 | `wontfix` | Will not be actioned |
+| `agent-working` | An unattended agent run has claimed it; other runs skip it |
+| `hold` | A person paused it; unattended runs don't touch it |
 
 New issues start as `needs-triage`, and the forms also set `bug` or `enhancement`. The maintainer triages issues as they arrive.
