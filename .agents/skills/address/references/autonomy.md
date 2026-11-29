@@ -63,7 +63,7 @@ Defaults per run, unless the repo's routines doc sets others:
 
 | Run | Budget |
 | --- | --- |
-| `address` on one PR | 3 rounds of review and fixes |
+| `address` on one PR | 3 rounds of review and fixes, counted across runs as the `<!-- agent-undo -->` comments on the PR |
 | a review sweep | 5 PRs |
 | an address sweep | 5 PRs |
 | follow-up issues | 5 |
@@ -74,7 +74,7 @@ A person adds `hold` to a PR or issue to stop every unattended run from touching
 
 ## Undo note
 
-After every unattended push, comment on the PR once: the commits pushed, the findings or failures they answer, and how to undo them (`git revert <first>^..<last>`). A person reading the PR later can see what the agent did without reading the history.
+After every unattended push, comment on the PR once, starting with the `<!-- agent-undo -->` marker: the commits pushed, the findings or failures they answer, and how to undo them (`git revert <first>^..<last>`). A person reading the PR later can see what the agent did without reading the history.
 
 ## Labels
 

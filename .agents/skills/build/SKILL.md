@@ -52,7 +52,7 @@ A plan the user signed off in `brief` makes this run **unattended**: follow the 
 
 11. **Watch.** Unattended runs, and attended ones when the user asks, stay with the PR until a review on its head is clean. Each round:
     1. Wait for a `<!-- review-pr -->` review on the PR's head commit, or a person's review or comment. Where the host can wake you on PR events (a review, a comment, a check run), subscribe and end the turn; otherwise check every 10 minutes for up to 2 hours, then stop and leave the PR to the address routine.
-    2. When that review has no `Crucial` or `Important` finding and no thread is unresolved, you are done: the PR waits for a person or the repo's merge gate.
+    2. A person's review or comment always goes to `address` as an owner request. When an agent review has no `Crucial` or `Important` finding and no thread is unresolved, you are done: the PR waits for a person or the repo's merge gate.
     3. Otherwise run `address <PR>` unattended. It fixes, pushes, posts the undo note and re-adds the review label, so the review routine reviews the new head.
 
-    Stop after 3 rounds (the autonomy rules' cap), or when `address` labels the PR `ready-for-human`. When the session ends first, the address routine (`address --sweep`) picks the PR up. Done when the latest review on the head is clean, or the PR is with a person and the report says why.
+    Hold no claim while you wait; `address` claims the PR for each round. When the address routine already holds it, skip that round and wait for the next review. At the round cap (3, counted on the PR by `address`) `address` takes the autonomy stop path and labels the PR `ready-for-human`; that, or a `ready-for-human` label for any other reason, ends the watch. When the session ends first, the address routine (`address --sweep`) picks the PR up. Done when the latest review on the head is clean, or the PR is with a person and the report says why.
