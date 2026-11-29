@@ -1,15 +1,15 @@
 ---
-name: refactor
+name: fix-drift
 description: Take one architecture issue (usually from find-drift) and bring the code back in line with the documented architecture without changing behaviour; open a PR when the move is trivial, hand it to brief when it isn't. Use when asked to fix a drift or architecture issue.
 argument-hint: "<issue>"
 compatibility: Requires a writable checkout, the project's build and test tools, and authenticated gh or the tracker CLI.
 ---
 
-# Refactor
+# Fix drift
 
 Fix one architecture deviation so the code matches the rule it broke, with behaviour unchanged. The tests prove behaviour; the quoted rule proves the direction.
 
-Arguments: the issue. Invoking `refactor` on an issue authorizes the branch and PR for a trivial move.
+Arguments: the issue. Invoking `fix-drift` on an issue authorizes the branch and PR for a trivial move.
 
 ## 1. Read the issue and its rule
 

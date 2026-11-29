@@ -7,7 +7,7 @@ compatibility: Requires a readable checkout; authenticated gh or the tracker CLI
 
 # Find drift
 
-Find where the code has moved away from the architecture the repo says it has, and file each deviation so `refactor` can bring it back. The documented architecture is the standard; your own taste is not.
+Find where the code has moved away from the architecture the repo says it has, and file each deviation so `fix-drift` can bring it back. The documented architecture is the standard; your own taste is not.
 
 Arguments: the area to check (default: the whole repo) and a budget (default 5, per the [find rules](references/find-rules.md#budget)).
 
