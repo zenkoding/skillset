@@ -1,10 +1,11 @@
 ---
 name: build
-description: "Build one tracker ticket from its plan to an open PR a reviewer can check from the body alone. Run as /build <ticket ID, URL or description>."
-disable-model-invocation: true
+description: "Build one tracker ticket from its plan to an addressed PR a reviewer can check from the body alone, unattended once the plan is signed off. Run as /build <ticket ID, URL or description>, or from brief after sign-off."
 ---
 
 Build one **ticket** (whatever the tracker calls a unit of work: a feature, task, story or bug) from its **plan** to a PR into the default branch.
+
+A plan the user signed off in `brief` makes this run **unattended**: follow the [autonomy rules](references/autonomy.md) for what you may do without asking, when to stop and how. An attended run asks the user as the steps say.
 
 `docs/agents/issue-tracker.md` says how to read and change the ticket and which plan sections you may edit; `docs/contributing/issues.md` says where the plan lives and the delivery rules. Use the agent doc's operations for every tracker step below.
 
@@ -25,6 +26,7 @@ Build one **ticket** (whatever the tracker calls a unit of work: a feature, task
 
 5. **Resolve open questions.** Every item under the plan's **Open questions**, and every gap step 4 found, gets an answer before code:
    - Answer it from the code, the repo docs or the epic's spec when they settle it. Write the answer and its source under **Open questions**.
+   - Unattended, answer everything else yourself from the code, docs and history, and log the answer and its source. Stop only for a question the autonomy rules name as a stop condition.
    - When only a person can answer it, or the answer would change **What to build** or **Done when**, add it under **Open questions**, comment the question on the ticket, and stop. The ticket stays In Progress and assigned to you, with the question as its last comment. Report the question.
 
    Done when every item under **Open questions** has an answer.
@@ -37,7 +39,7 @@ Build one **ticket** (whatever the tracker calls a unit of work: a feature, task
    1. Commit the work locally; the reviewer reads commits, not your working tree. Don't push.
    2. Spawn a fresh subagent that inherits none of this session's context: not a fork, and not a read-only search agent, since it must run the checks. Its prompt holds only the repo path, the branch, the base (the default branch, or the branch below in a stack) and the ticket (the plan's path when there is no ticket), plus the instruction to run `review branch <base> <ticket>` and return the review as its final message. Give it no summary of the work, no plan excerpt and no opinion.
    3. Save the returned review to `<store>/notes/<objective>/review.md`.
-   4. Run `address branch` on that file: it fixes and commits locally, and brings the findings that need judgement to the user.
+   4. Run `address branch` on that file: it fixes and commits locally, and brings the findings that need judgement to the user (unattended, it routes them by label instead).
    5. Re-run step 7's check.
 
    When the host cannot spawn a subagent, stop before publishing and ask the user how to get a fresh reviewer; never fall back to reviewing it yourself. Done when every finding in the review has a route and the check exits 0 on the final commit.
@@ -47,3 +49,10 @@ Build one **ticket** (whatever the tracker calls a unit of work: a feature, task
    A ticket whose plan's Approach has more than one step, or whose diff would be large ([work sizing](references/work-sizing.md)), becomes a stack that follows the Approach: one PR per step, each into its own base, each leaving the default branch working, each linked on the ticket. The ticket goes In Review when the first PR opens and Done when the last merges.
 
 10. **Hand to review.** `publish` opens the PR as a draft and flips it to ready, with its review label, once it checks out and CI is green. When the tracker moves the ticket to In Review as the PR opens, check it moved and set it by hand only if it didn't. Report the PR URL, any **Done when** item still unticked and why, and anything not tested. Done when the tracker shows In Review.
+
+11. **Watch.** Unattended runs, and attended ones when the user asks, stay with the PR until a review on its head is clean. Each round:
+    1. Wait for a `<!-- review-pr -->` review on the PR's head commit, or a person's review or comment. Where the host can wake you on PR events (a review, a comment, a check run), subscribe and end the turn; otherwise check every 10 minutes for up to 2 hours, then stop and leave the PR to the address routine.
+    2. When that review has no `Crucial` or `Important` finding and no thread is unresolved, you are done: the PR waits for a person or the repo's merge gate.
+    3. Otherwise run `address <PR>` unattended. It fixes, pushes, posts the undo note and re-adds the review label, so the review routine reviews the new head.
+
+    Stop after 3 rounds (the autonomy rules' cap), or when `address` labels the PR `ready-for-human`. When the session ends first, the address routine (`address --sweep`) picks the PR up. Done when the latest review on the head is clean, or the PR is with a person and the report says why.

@@ -17,6 +17,16 @@ Work through one PR's blockers, verify the result, refresh the PR body against t
 - **Fix and verify.** Fix and run the checks as in steps 3 and 4, then commit the verified fixes locally. Never push, reply or post.
 - **Hand back.** Skip step 5. Return to the caller a report with each finding, its route, and what changed or why not; the commits made; the check results; and the findings still waiting on the user. Write the report under the findings in the review file.
 
+## Sweep mode
+
+`/address --sweep` is the address routine: it picks up PRs whose building session ended before their review came in. It runs unattended (below) on each PR it selects:
+
+1. List open, non-draft PRs. Skip those labelled `hold`, `ready-for-human` or claimed by another run.
+2. Keep a PR when its latest `<!-- review-pr -->` review is on its head commit and left a `Crucial` or `Important` finding or an unresolved thread, or when CI is red on its head. A review on an older head means the fixes are already pushed and wait for a re-review: skip it.
+3. Take them oldest first, up to the sweep budget, and run steps 1 to 5 on each.
+
+Report one line per PR: what changed, its new state, or why it was skipped.
+
 ## Unattended mode
 
 When no person can answer in time (a routine, or `build` working a signed-off plan), the run is unattended and follows the [autonomy rules](references/autonomy.md): their authorization, stop conditions, claim, round cap, `hold` label and undo note apply on top of the steps below. The differences:
@@ -70,6 +80,6 @@ Commit only verified PR-owned changes, preserving unrelated files. Use a normal 
 
 1. Re-run `publish` on the PR so its **What**, **Reviewer notes** and **Merge danger** match the final diff.
 2. Check CI, reviews and mergeability for the exact pushed SHA. Pending or stale checks mean **awaiting checks**, not ready.
-3. Hand off: `/review <n>` for a re-review of the fixes, or `/test <n>` when the plan has **How to test** steps that the fixes touch.
+3. Ask for a re-review: add the review label the repo uses (`ready-for-agent` by default) unless the PR is now `ready-for-human`, so the review routine reviews the new head. Attended, name the next step too: `/review <n>`, or `/test <n>` when the plan has **How to test** steps that the fixes touch.
 
 Return the PR URL, revision, what changed per thread, checks, push status and remaining blockers. Distinguish **ready**, **awaiting checks or review**, and **blocked**. Never merge: required human approvals and the merge stay with a person.
