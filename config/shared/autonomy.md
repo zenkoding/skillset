@@ -34,13 +34,13 @@ Answer every other question yourself from the code, the docs and the history, an
 4. the round cap is reached, or the same failure comes back twice with no progress;
 5. the PR or issue carries the `hold` label.
 
-To stop: leave the work as it is (commit, never discard), release the claim, comment on the PR (or the ticket, before a PR exists) with what stopped the run and what a person needs to decide, and label it `ready-for-human`.
+To stop: leave the work as it is (commit, never discard), release the claim, comment on the PR (or the ticket, before a PR exists) with what stopped the run and what a person needs to decide, and swap its `ready-for-agent` label for `ready-for-human`, so the review routine leaves it alone.
 
 ## Judgement findings
 
 A review finding that needs a person's call (the **Ask** route in `address`) is split by its [semantic label](semantic-labels.md):
 
-- **`Crucial` or `Important`**: leave the code as it is, list the finding in the PR's **Reviewer notes** with the action you would take, and label the PR `ready-for-human`, which keeps it with a person.
+- **`Crucial` or `Important`**: leave the code as it is, list the finding in the PR's **Reviewer notes** with the action you would take, and swap the PR's `ready-for-agent` label for `ready-for-human`, which keeps it with a person.
 - **`Suggestion`, `Hint` or `Remark`**: file it as a follow-up issue, reply on its thread with the issue link, and let the PR go on.
 
 ## Follow-up issues
@@ -63,7 +63,7 @@ Defaults per run, unless the repo's routines doc sets others:
 
 | Run | Budget |
 | --- | --- |
-| `address` on one PR | 3 rounds of review and fixes |
+| `address` on one PR | 3 rounds of review and fixes, counted across runs as the `<!-- agent-undo -->` comments on the PR |
 | a review sweep | 5 PRs |
 | an address sweep | 5 PRs |
 | follow-up issues | 5 |
@@ -74,7 +74,7 @@ A person adds `hold` to a PR or issue to stop every unattended run from touching
 
 ## Undo note
 
-After every unattended push, comment on the PR once: the commits pushed, the findings or failures they answer, and how to undo them (`git revert <first>^..<last>`). A person reading the PR later can see what the agent did without reading the history.
+After every unattended push, comment on the PR once, starting with the `<!-- agent-undo -->` marker: the commits pushed, the findings or failures they answer, and how to undo them (`git revert <first>^..<last>`). A person reading the PR later can see what the agent did without reading the history.
 
 ## Labels
 

@@ -1,6 +1,6 @@
 ---
 name: address
-description: "Address what stands between a pull request and merge: triage review findings against the review criteria, fix what needs no judgement, bring the rest to the user through grill (or, unattended, route it by label to a person or a follow-up issue), fix failing CI and base-branch conflicts, then refresh the PR body and hand back for re-review. Never merges. Run as /address <PR number or URL>, or as /address branch [review file] on a branch review before a PR exists."
+description: "Address what stands between a pull request and merge: triage review findings against the review criteria, fix what needs no judgement, bring the rest to the user through grill (or, unattended, route it by label to a person or a follow-up issue), fix failing CI and base-branch conflicts, then refresh the PR body and hand back for re-review. Never merges. Run as /address <PR number or URL>, as /address branch [review file] on a branch review before a PR exists, or as /address --sweep for the routine that picks up orphaned PRs."
 compatibility: Requires Git, a writable checkout and project verification tools; authenticated gh for pull requests.
 ---
 
@@ -17,12 +17,23 @@ Work through one PR's blockers, verify the result, refresh the PR body against t
 - **Fix and verify.** Fix and run the checks as in steps 3 and 4, then commit the verified fixes locally. Never push, reply or post.
 - **Hand back.** Skip step 5. Return to the caller a report with each finding, its route, and what changed or why not; the commits made; the check results; and the findings still waiting on the user. Write the report under the findings in the review file.
 
+## Sweep mode
+
+`/address --sweep` is the address routine: it picks up PRs whose building session ended before their review came in. It runs unattended (below) on each PR it selects:
+
+1. List open, non-draft PRs whose head branch is in this repository. Skip those labelled `hold`, `ready-for-human` or claimed by another run.
+2. Keep a PR only when it has a `<!-- review-pr -->` review, so the sweep never touches a PR nobody gave to an agent, and its latest one is on the head commit and left a `Crucial` or `Important` finding or an unresolved thread, or CI is red on that head. A review on an older head means the fixes are already pushed and wait for a re-review: skip it.
+3. Take them oldest first, up to the sweep budget, and run steps 1 to 5 on each.
+
+Report one line per PR: what changed, its new state, or why it was skipped.
+
 ## Unattended mode
 
 When no person can answer in time (a routine, or `build` working a signed-off plan), the run is unattended and follows the [autonomy rules](references/autonomy.md): their authorization, stop conditions, claim, round cap, `hold` label and undo note apply on top of the steps below. The differences:
 
 - **Claim.** In PR mode, skip a PR labelled `hold` or claimed by another run; otherwise claim it before step 1. Branch mode has no PR to claim.
-- **Ask route.** Never run `grill`. Split each Ask finding by its label as the autonomy rules say: `Crucial` and `Important` go in the **Reviewer notes** with the action you propose and the PR gets `ready-for-human`; `Suggestion`, `Hint` and `Remark` become follow-up issues, with the link on their thread. In branch mode, write both kinds into the report, so `publish` carries the first kind into the Reviewer notes and labels the PR.
+- **Round cap.** Count the `<!-- agent-undo -->` comments on the PR. At 3 or more, don't fix: take the autonomy stop path (comment, label `ready-for-human`). The count lives on the PR, so the cap holds across runs and sessions.
+- **Ask route.** Never run `grill`. Split each Ask finding by its label as the autonomy rules say: `Crucial` and `Important` go in the **Reviewer notes** with the action you propose and the PR gets `ready-for-human`; `Suggestion`, `Hint` and `Remark` become follow-up issues, with the link on their thread. In branch mode, write both kinds into the report: `publish` carries the first kind into the Reviewer notes and labels the PR, and files the second kind as follow-up issues once the PR exists.
 - **Owner requests.** A request from the PR's owner on a thread is still their call: fix it unless it moves the PR off its intent, and then treat it as a `Crucial` Ask finding.
 - **Push.** After pushing, post the undo note. Release the claim when the run ends, however it ends.
 
@@ -70,6 +81,6 @@ Commit only verified PR-owned changes, preserving unrelated files. Use a normal 
 
 1. Re-run `publish` on the PR so its **What**, **Reviewer notes** and **Merge danger** match the final diff.
 2. Check CI, reviews and mergeability for the exact pushed SHA. Pending or stale checks mean **awaiting checks**, not ready.
-3. Hand off: `/review <n>` for a re-review of the fixes, or `/test <n>` when the plan has **How to test** steps that the fixes touch.
+3. Ask for a re-review: add the review label the repo uses (`ready-for-agent` by default) unless the PR is now `ready-for-human`, so the review routine reviews the new head. Attended, name the next step too: `/review <n>`, or `/test <n>` when the plan has **How to test** steps that the fixes touch.
 
 Return the PR URL, revision, what changed per thread, checks, push status and remaining blockers. Distinguish **ready**, **awaiting checks or review**, and **blocked**. Never merge: required human approvals and the merge stay with a person.

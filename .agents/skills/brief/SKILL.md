@@ -70,6 +70,6 @@ On sign-off, publish the plan where `docs/contributing/docs.md` says plans live,
 - A draft in `.plans/` is deleted once its content is in the published plan.
 - When there is nowhere to publish it (no issue and no plan path), move the file to `<store>/notes/<objective>/plan.md`, next to the companion, so it outlives the worktree. `build` when installed reads it there.
 
-Then the next step is `build` when installed (with the ticket, or the plan's path when there is no ticket), otherwise test-first (the `tdd` skill when installed); for work that isn't code, do it directly.
+Then, for code work, start `build` when installed yourself, with the ticket (or the plan's path when there is no ticket): the sign-off authorizes it to run unattended to an addressed PR under the [autonomy rules](references/autonomy.md), so say so when you start it. Without it, go on test-first (the `tdd` skill when installed). For work that isn't code, do it directly.
 
 Done when the user has signed off the plan, the plan is published and linked on the issue (or moved into the notes when there is nowhere to publish it), no copy is left in `.plans/`, and the companion is written.
