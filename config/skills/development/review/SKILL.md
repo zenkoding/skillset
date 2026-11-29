@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review a GitHub pull request for product fit, rationale, approach, security and bugs, show the summary, and post it to the PR as one GitHub review once confirmed. Use when asked to review a PR, or from a PR review routine. Branch mode (/review branch <base> [ticket]) reviews committed work before a PR exists and returns the review without posting; build runs it in a fresh subagent. Not for uncommitted changes.
+description: Review a GitHub pull request for product fit, rationale, approach, security and bugs, show the summary, and post it to the PR as one GitHub review once confirmed. Use when asked to review a PR, or from a PR review routine (/review --sweep post reviews every PR waiting for one). Branch mode (/review branch <base> [ticket]) reviews committed work before a PR exists and returns the review without posting; build runs it in a fresh subagent. Not for uncommitted changes.
 compatibility: Requires Git and a readable checkout; authenticated gh for pull requests. Parallel subagents are optional.
 ---
 
@@ -8,10 +8,24 @@ compatibility: Requires Git and a readable checkout; authenticated gh for pull r
 
 Produce a review whose every finding is real, located, and worth the author's time. Be pragmatic: perfect is the enemy of good. A short review with three confirmed defects beats a long one padded with style notes, and "no findings" is a valid result.
 
-Arguments, in one of two modes:
+Arguments, in one of three modes:
 
 - **PR mode**: the PR number or URL, then `post` for an unattended run (a routine) that posts without asking. Without `post`, show the review and post it only after the user confirms.
+- **Sweep mode**: `--sweep post` (`--sweep` alone means the same), the review routine's one command. It picks the PRs that wait for a review and runs PR mode with `post` on each (see [Sweep mode](#sweep-mode)).
 - **Branch mode**: `branch <base> [ticket]`, where the ticket is an identifier, URL or plan file path. It reviews the current branch's commits against the base, for a reviewer that has no PR to look at yet (`build` runs it in a fresh subagent before publishing). It returns the review and nothing else: it posts nothing, changes no label, writes no file and asks the user nothing. The steps below say where it differs.
+
+## Sweep mode
+
+A sweep is unattended and follows the [autonomy rules](references/autonomy.md) for claims, the `hold` label and its budget.
+
+1. Find the review label. It is the label `docs/contributing/issues.md` names for agent work, else `ready-for-agent` when `gh label list` shows it. When neither exists, the repo uses no review label.
+2. List open PRs that carry it, with their head SHA: `gh pr list --state open --label <review label> --limit 200 --json number,isDraft,labels,headRefOid,updatedAt`. Without a review label, drop `--label` and keep every non-draft PR. `address` re-adds the label after it pushes fixes, so a PR that needs a re-review is back in this list.
+3. Drop a PR labelled `hold` or claimed by another run, and one that already has a `<!-- review-pr -->` review on its head SHA (remove its stale review label).
+4. Take them oldest update first, up to the sweep budget (5 PRs by default). Claim each, run steps 1 to 6 in PR mode with `post`, and release the claim.
+
+A sweep never merges, approves, requests changes or pushes. It changes labels only as these rules say: the `agent-working` claim, removing the review label after posting or when it is stale, and `ready-for-human` when a run stops. Merging stays with a person or the repo's merge gate.
+
+End with one line per PR: posted (with the counts line and verdict), skipped and why, or failed with the error. PRs over budget are listed for the next run.
 
 ## 1. Scope the change
 
