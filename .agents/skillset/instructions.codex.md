@@ -91,19 +91,19 @@ Keep it small:
 
 For substantial work, keep a short note under `<store>/notes/<objective>/`: objective, decisions and approvals, evidence pointers, progress, checks, next steps. Update it at milestones and before handoff; on resumption, check the current state rather than replaying the note. Notes stay out of the catalog: move durable facts into a doc.
 
-After work that changed code, opened a PR or made a decision, run the `debrief` skill before your final reply, once per objective; skip it for plain questions and for follow-up fixes to work already debriefed. It reports decisions, lessons and friction to me and files them here.
+After work that changed code, opened a PR or made a decision, run the `base-debrief` skill before your final reply, once per objective; skip it for plain questions and for follow-up fixes to work already debriefed. It reports decisions, lessons and friction to me and files them here.
 
-The `project-knowledge` skill sets up the private catalog and trims, splits or merges docs.
+The `base-project-knowledge` skill sets up the private catalog and trims, splits or merges docs.
 
 ## Skills
 
 Skill descriptions say what each skill does; this says when to reach for one on your own. Skills a person runs by hand are left out: name their command to me instead.
 
-- New work that isn't trivial and has no signed-off plan: run `brief` before writing code or the doc.
-- An open decision, or I ask to stress-test an idea: run `grill`.
-- A question that needs a sourced answer worth keeping: run `research`.
-- A skill needs `CONTRIBUTING.md` or `docs/contributing/` and the repo has none: suggest `setup-repo`.
-- I ask what to do next or how the skills fit together: run `guide`.
+- New work that isn't trivial and has no signed-off plan: run `base-brief` before writing code or the doc.
+- An open decision, or I ask to stress-test an idea: run `base-grill`.
+- A question that needs a sourced answer worth keeping: run `base-research`.
+- A skill needs `CONTRIBUTING.md` or `docs/contributing/` and the repo has none: suggest `base-setup-repo`.
+- I ask what to do next or how the skills fit together: run `base-guide`.
 
 ## Codex
 
@@ -118,29 +118,29 @@ Delegate bounded, independent work when it improves quality, keeps useful lead c
 Set model and effort explicitly when the tool supports it. Give workers the minimum context, a clear deliverable, acceptance criteria and disjoint edits. Review what comes back; don't poll for status or do the work twice.
 ## Development skills
 
-The build loop runs brief, grill, build, publish, review, address, test, debrief, one ticket at a time. Reach for these on your own:
+The build loop runs `base-brief`, `base-grill`, `development-build`, `development-publish`, `development-review`, `development-address`, `development-test` and `base-debrief`, one ticket at a time. Reach for these on your own:
 
-- I sign off a plan in `brief`: run `build` on its ticket, unattended.
-- Writing code for a feature or a fix: work test-first with `tdd`.
-- I ask to open or update a PR: run `publish`.
-- I ask to review a PR: run `review`.
-- A PR has review findings, failing CI or a conflict with its base: run `address`.
-- The same mechanical mistake shows up twice: offer `codify`.
+- I sign off a plan in `base-brief`: run `development-build` on its ticket, unattended.
+- Writing code for a feature or a fix: work test-first with `development-tdd`.
+- I ask to open or update a PR: run `development-publish`.
+- I ask to review a PR: run `development-review`.
+- A PR has review findings, failing CI or a conflict with its base: run `development-address`.
+- The same mechanical mistake shows up twice: offer `development-codify`.
 ## Architecture skills
 
 The architecture lane covers performance work. Reach for these on your own:
 
-- I ask to make something faster or cheaper with proof: run `optimize`.
+- I ask to make something faster or cheaper with proof: run `architecture-optimize`.
 ## Product skills
 
-The product loop runs envision, scope-milestone, shape-epic, the build loop per feature, then retrospect. Reach for these on your own:
+The product loop runs `product-envision`, `product-scope-milestone`, `product-shape-epic`, the build loop per feature, then `product-retrospect`. Reach for these on your own:
 
-- An epic or milestone closes: offer `retrospect`.
-- A design question only running code can answer: run `build-poc`.
-- A contract other code depends on needs a design: run `create-rfc`. Once its implementation is verified, suggest `update-rfc`.
+- An epic or milestone closes: offer `product-retrospect`.
+- A design question only running code can answer: run `product-build-poc`.
+- A contract other code depends on needs a design: run `product-create-rfc`. Once its implementation is verified, suggest `product-update-rfc`.
 ## Session start
 
-Before the first substantive response, invoke the `i-have-adhd` skill. If this host has no skill invocation tool, read `i-have-adhd/SKILL.md` from `.agents/skills/` in the repo, or from `~/.agents/skills/` when the repo has none, and apply it. Keep it active for the whole session, including after compaction, until I say "stop adhd mode" or "normal mode".
+Before the first substantive response, invoke the `productivity-i-have-adhd` skill. If this host has no skill invocation tool, read `i-have-adhd/SKILL.md` from `.agents/skills/` in the repo, or from `~/.agents/skills/` when the repo has none, and apply it. Keep it active for the whole session, including after compaction, until I say "stop adhd mode" or "normal mode".
 
 ## Writing docs for people
 
@@ -155,4 +155,4 @@ Applies to every document a person reads: plans, specs, briefs, RFCs, READMEs an
 
 The quality lane covers finding the cause of bugs. Reach for these on your own:
 
-- Something is broken or unexplained: run `fix-bug` to find the cause before changing code.
+- Something is broken or unexplained: run `quality-fix-bug` to find the cause before changing code.

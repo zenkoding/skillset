@@ -1,34 +1,42 @@
-# The core every other set builds on: instructions, Claude settings, the project knowledge hook, and the planning skills (brief, debrief, research, project-knowledge).
+# The core every other set builds on: shared instructions, the project
+# knowledge and dcg hooks, the planning skills and the Dry output style.
 name = "base"
-description = "Shared instructions, Claude settings, statusline, dcg config and the planning skills"
-hosts = ["claude", "codex"]
+version = "1.0.0"
+description = "Shared instructions, the project knowledge and dcg hooks, dcg packs and the planning skills"
 
-shared = "../../instructions/shared.md"
-skills = ["../../skills/base"]
-settings = "../../claude/settings.json"
+# Print the repo's private project knowledge store at session start.
+[[hooks]]
+event = "SessionStart"
+command = "hooks/project-knowledge.sh"
 
-[instructions]
-claude = "../../instructions/claude.md"
-codex = "../../instructions/codex.md"
+# Run destructive_command_guard before shell commands, when it is installed.
+[[hooks]]
+event = "PreToolUse"
+matcher = "Bash|PowerShell|Monitor"
+command = "hooks/dcg.sh"
 
-[[files]]
-home = ".claude/statusline.sh"
-hosts = ["claude"]
-path = "../../claude/statusline.sh"
-
-[[files]]
-home = ".claude/hooks/project-knowledge.sh"
-path = "../../claude/hooks/project-knowledge.sh"
-
-[[files]]
-home = ".claude/output-styles"
-hosts = ["claude"]
-path = "../../claude/output-styles"
-
-[[files]]
-home = ".config/dcg/config.toml"
-path = "../../dcg/config.toml"
-
-[[files]]
-home = ".config/dcg/packs"
-path = "../../dcg/packs"
+# dcg's core packs (filesystem, git) are always on. strict_git stays off: it
+# blocks `git rebase`.
+[dcg]
+enabled = [
+  "core.filesystem",
+  "core.git",
+  # Kubernetes: read everything, write nothing without a person.
+  "kubernetes.kubectl",
+  "kubernetes.helm",
+  "kubernetes.kustomize",
+  # Containers: registry ops, image deletion, volume pruning.
+  "containers.docker",
+  "containers.compose",
+  # GitHub CLI: PR merge, approve and close; issue lifecycle; releases.
+  "platform.github",
+  # Databases.
+  "database.postgresql",
+  "database.mysql",
+  "database.mongodb",
+  "database.redis",
+  "database.sqlite",
+  # System: chmod 777, dd, mkfs, fdisk.
+  "system.permissions",
+  "system.disk",
+]

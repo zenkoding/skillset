@@ -1,7 +1,4 @@
 name = "architecture"
+version = "1.0.0"
 description = "Architecture and performance lane: optimize"
-hosts = ["claude", "codex"]
 requires = ["development"]
-
-shared = "../../instructions/architecture.md"
-skills = ["../../skills/architecture"]

@@ -14,20 +14,18 @@ func repoFixture(t *testing.T) Source {
 	t.Helper()
 	root := t.TempDir()
 	write(t, filepath.Join(root, "skills/eng/alpha/SKILL.md"), skill("alpha")+"[sizing](references/sizing.md)\n")
-	write(t, filepath.Join(root, "skills/eng/alpha/references/sizing.md"), "stale local copy\n")
+	write(t, filepath.Join(root, "skills/eng/alpha/references/sizing.md"), "# Sizing\n")
 	write(t, filepath.Join(root, "skills/eng/alpha/run.sh"), "#!/bin/sh\n")
 	if err := os.Chmod(filepath.Join(root, "skills/eng/alpha/run.sh"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(root, "skills/eng/in-progress/draft/SKILL.md"), skill("draft"))
-	write(t, filepath.Join(root, "shared/sizing.md"), "# Sizing\n")
 	write(t, filepath.Join(root, "instructions/shared.md"), "shared\n")
 	write(t, filepath.Join(root, "instructions/claude.md"), "claude\n")
 	write(t, filepath.Join(root, "instructions/codex.md"), "codex\n")
 	return Source{
 		Root:       root,
 		SkillRoots: []string{"skills/eng"},
-		Shared:     []string{filepath.Join(root, "shared/sizing.md")},
 		Instructions: map[string][]string{
 			"claude": {"instructions/shared.md", "instructions/claude.md"},
 			"codex":  {"instructions/shared.md", "instructions/codex.md"},

@@ -129,17 +129,19 @@ func TestReadConfig(t *testing.T) {
 func TestLoadLocal(t *testing.T) {
 	c := &Catalog{Sets: map[string]*Set{"base": {Name: "base"}}}
 	tests := []struct {
-		name  string
-		files map[string]string // under HOME
-		hosts string            // "" when no set is expected
-		error string
+		name         string
+		files        map[string]string // under HOME
+		instructions string            // the set's instructions content; "-" when no set is expected
+		error        string
 	}{
-		{"no dir", nil, "", ""},
-		{"no manifest", map[string]string{LocalDir + "/shared.md": "mine\n"}, "claude,codex", ""},
-		{"manifest", map[string]string{LocalDir + "/set.toml": "name = \"local\"\nhosts = [\"codex\"]\nrequires = [\"base\"]"}, "codex", ""},
-		{"wrong name", map[string]string{LocalDir + "/set.toml": `name = "mine"`}, "", `name must be "local"`},
-		{"unknown requirement", map[string]string{LocalDir + "/set.toml": "name = \"local\"\nrequires = [\"x\"]"}, "", `unknown set "x"`},
-		{"path leaves local", map[string]string{LocalDir + "/set.toml": "name = \"local\"\nshared = \"../config.toml\""}, "", "leaves the catalog"},
+		{"no dir", nil, "-", ""},
+		{"no manifest", map[string]string{LocalDir + "/instructions.md": "mine\n"}, "mine\n", ""},
+		{"manifest", map[string]string{LocalDir + "/set.toml": "name = \"local\"\nversion = \"0.1.0\"\nrequires = [\"base\"]", LocalDir + "/instructions.md": "mine\n"}, "mine\n", ""},
+		{"wrong name", map[string]string{LocalDir + "/set.toml": "name = \"mine\"\nversion = \"0.1.0\""}, "", `name must be "local"`},
+		{"manifest without version", map[string]string{LocalDir + "/set.toml": `name = "local"`}, "", "missing version"},
+		{"unknown requirement", map[string]string{LocalDir + "/set.toml": "name = \"local\"\nversion = \"0.1.0\"\nrequires = [\"x\"]"}, "", `unknown set "x"`},
+		{"old layout", map[string]string{LocalDir + "/shared.md": "mine\n"}, "", "shared.md is not part of a set"},
+		{"unprefixed skill", map[string]string{LocalDir + "/skills/mine/SKILL.md": "---\nname: mine\n---\n"}, "", `skill mine must be named "local-<name>"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,14 +156,15 @@ func TestLoadLocal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tt.hosts == "" {
+			if tt.instructions == "-" {
 				if s != nil {
 					t.Fatalf("got set %+v, want none", s)
 				}
 				return
 			}
-			if got := strings.Join(s.Hosts, ","); got != tt.hosts {
-				t.Fatalf("hosts = %s, want %s", got, tt.hosts)
+			data, err := os.ReadFile(s.Instructions)
+			if err != nil || string(data) != tt.instructions {
+				t.Fatalf("instructions = %q, %v; want %q", data, err, tt.instructions)
 			}
 		})
 	}
@@ -210,16 +213,16 @@ func TestSelect(t *testing.T) {
 // that nothing Claude-only lands and the local part comes last.
 func TestHostsAndLocal(t *testing.T) {
 	root := catalogOf(t, map[string]string{
-		"sets/base/set.toml":          "name = \"base\"\nhosts = [\"claude\", \"codex\"]\n[[files]]\nhome = \".claude/line.sh\"\npath = \"line.sh\"\nhosts = [\"claude\"]\n[[files]]\nhome = \".config/tool.toml\"\npath = \"tool.toml\"",
-		"sets/base/shared.md":         "base\n",
-		"sets/base/line.sh":           "",
-		"sets/base/tool.toml":         "",
-		"sets/base/settings.json":     "{}",
-		"sets/base/skills/x/SKILL.md": "---\nname: x\n---\n",
+		"sets/base/set.toml":               manifest("base"),
+		"sets/base/instructions.md":        "base\n",
+		"sets/base/hooks/line.sh":          "",
+		"sets/base/dcg/pack.yaml":          "",
+		"sets/base/output-styles/dry.md":   "",
+		"sets/base/skills/base-x/SKILL.md": skill("base-x"),
 	})
 	home := catalogOf(t, map[string]string{
-		LocalDir + "/shared.md":         "mine\n",
-		LocalDir + "/skills/y/SKILL.md": "---\nname: y\n---\n",
+		LocalDir + "/instructions.md":         "mine\n",
+		LocalDir + "/skills/local-y/SKILL.md": skill("local-y"),
 	})
 	c, err := Load(root)
 	if err != nil {
@@ -249,12 +252,13 @@ func TestHostsAndLocal(t *testing.T) {
 		want string // "" means must not exist
 	}{
 		{".codex/AGENTS.md", "base\nmine\n"},
-		{".codex/skills/x/SKILL.md", "---\nname: x\n---\n"},
-		{".agents/skills/y/SKILL.md", "---\nname: y\n---\n"},
-		{".config/tool.toml", "\x00"},
+		{".codex/skills/base-x/SKILL.md", skill("base-x")},
+		{".agents/skills/local-y/SKILL.md", skill("local-y")},
+		{".config/dcg/packs/pack.yaml", "\x00"},
 		{".claude/CLAUDE.md", ""},
-		{".claude/skills/x", ""},
-		{".claude/line.sh", ""},
+		{".claude/skills/base-x", ""},
+		{".claude/hooks/line.sh", ""},
+		{".claude/output-styles/dry.md", ""},
 		{".claude/settings.json", ""},
 	}
 	for _, tt := range tests {

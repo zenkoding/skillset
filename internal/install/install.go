@@ -221,10 +221,6 @@ type Source struct {
 	SkillDirs []string
 	// Roots are more directories whose links belong to the installer.
 	Roots []string
-	// Shared are reference files several skills link. Each skill that links
-	// one by file name gets it written at the linked path inside the skill
-	// (a gitignored copy), so the repo keeps a single source.
-	Shared []string
 }
 
 func (s Source) path(p string) string {
@@ -278,7 +274,7 @@ func (s Source) discoverIn(root string, seen map[string]string, skills *[]Skill,
 		dir := filepath.Dir(path)
 		name := filepath.Base(dir)
 		rel, _ := filepath.Rel(repo, dir)
-		fm, err := frontmatterName(path)
+		fm, err := FrontmatterName(path)
 		switch {
 		case err != nil:
 			return err
@@ -297,7 +293,9 @@ func (s Source) discoverIn(root string, seen map[string]string, skills *[]Skill,
 	return skipped, err
 }
 
-func frontmatterName(path string) (string, error) {
+// FrontmatterName returns the name in a SKILL.md file's frontmatter, or ""
+// when there is none.
+func FrontmatterName(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -331,9 +329,6 @@ func MakeSourcePlan(src Source, home string) (*Plan, error) {
 		return nil, err
 	}
 	p := &Plan{Skipped: skipped, manifest: filepath.Join(home, ManifestPath)}
-	if p.Renders, err = src.renderShared(skills); err != nil {
-		return nil, err
-	}
 	if p.Ignore, err = planIgnore(home); err != nil {
 		return nil, err
 	}

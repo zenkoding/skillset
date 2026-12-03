@@ -1,32 +1,34 @@
 // Package catalog reads sets from a catalog directory and turns a selection
 // of them into an install.Source.
 //
-// A set is a directory sets/<name>/ with a set.toml manifest. Paths in the
-// manifest are relative to the set directory and must stay inside the
-// catalog. Unset paths default to the set layout:
+// A set is one self-contained directory, sets/<name>/, and holds nothing
+// outside this layout (docs/rfcs/2026-11-10-config-and-set-formats.md):
 //
 //	sets/<name>/
-//	  set.toml        name, description, hosts, requires, paths
-//	  shared.md       instruction fragment for every host
-//	  <host>.md       optional, one host only
-//	  settings.json   settings fragment (Claude)
-//	  skills/...
+//	  set.toml                  name, version, description, requires, hooks, mcp, dcg
+//	  instructions.md           instructions for every host
+//	  instructions.<host>.md    optional, one host only
+//	  skills/<name>-<skill>/    one directory per skill, prefixed with the set name
+//	  hooks/                    scripts the manifest's hooks run
+//	  dcg/*.yaml                destructive_command_guard packs
+//	  output-styles/*.md        Claude output styles
+//
+// Reference files several skills share live once in shared/ at the catalog
+// root; SyncShared copies them into the skills that link them.
 package catalog
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/zenkoding/skillset/internal/fragment"
 	"github.com/zenkoding/skillset/internal/install"
 )
 
@@ -34,45 +36,59 @@ import (
 const SetsDir = "sets"
 
 // SharedDir holds reference files several skills link, relative to the
-// catalog root. The installer writes each into the skills that link it.
+// catalog root. SyncShared copies each into the skills that link it.
 const SharedDir = "shared"
 
 // Manifest is a set's set.toml file name.
 const Manifest = "set.toml"
 
-// Hosts are the hosts a set can support.
+// Hosts are the hosts sets install for.
 var Hosts = []string{"claude", "codex"}
 
-// Set is one set's manifest with every path made absolute. Optional paths
-// whose default file is missing are left empty.
+// HookEvents are the hook events a set may use: Claude's names, which Codex
+// accepts unchanged.
+var HookEvents = []string{
+	"Notification", "PermissionRequest", "PostToolUse", "PreCompact", "PreToolUse",
+	"SessionEnd", "SessionStart", "Stop", "SubagentStop", "UserPromptSubmit",
+}
+
+// Set is one set: its manifest plus the parts found in its directory, with
+// paths made absolute.
 type Set struct {
-	Name         string            `toml:"name"`
-	Description  string            `toml:"description"`
-	Hosts        []string          `toml:"hosts"`
-	Requires     []string          `toml:"requires"`
-	Shared       string            `toml:"shared"`       // default shared.md
-	Instructions map[string]string `toml:"instructions"` // host -> file, default <host>.md
-	Skills       []string          `toml:"skills"`       // default skills
-	Settings     string            `toml:"settings"`     // default settings.json
-	Files        []File            `toml:"files"`
-	Dir          string            `toml:"-"`
+	Name        string         `toml:"name"`
+	Version     string         `toml:"version"`
+	Description string         `toml:"description"`
+	Requires    []string       `toml:"requires"`
+	Hooks       []Hook         `toml:"hooks"`
+	MCP         map[string]MCP `toml:"mcp"`
+	DCG         DCG            `toml:"dcg"`
+
+	Dir              string            `toml:"-"`
+	Instructions     string            `toml:"-"` // instructions.md, or ""
+	HostInstructions map[string]string `toml:"-"` // host -> instructions.<host>.md
+	SkillsDir        string            `toml:"-"` // skills/, or ""
+	Skills           []string          `toml:"-"` // skill names, sorted
+	HookFiles        []string          `toml:"-"` // files in hooks/
+	Packs            []string          `toml:"-"` // files in dcg/
+	OutputStyles     []string          `toml:"-"` // files in output-styles/
 }
 
-// File is a file or directory the set links into HOME.
-type File struct {
-	Home  string   `toml:"home"` // HOME-relative link path
-	Path  string   `toml:"path"`
-	Hosts []string `toml:"hosts"` // installed only for these hosts; empty means always
+// Hook runs a script from the set's hooks/ directory on a host event.
+type Hook struct {
+	Event   string `toml:"event"`
+	Matcher string `toml:"matcher"`
+	Command string `toml:"command"` // relative to the set, under hooks/
 }
 
-// Supports reports whether the set lists host.
-func (s *Set) Supports(host string) bool {
-	for _, h := range s.Hosts {
-		if h == host {
-			return true
-		}
-	}
-	return false
+// MCP is an MCP server the set installs, under <set>-<name>.
+type MCP struct {
+	Command string   `toml:"command"`
+	Args    []string `toml:"args"`
+}
+
+// DCG lists the built-in dcg packs a set enables.
+type DCG struct {
+	Enabled []string `toml:"enabled"`
 }
 
 // Catalog is a directory of sets.
@@ -91,7 +107,7 @@ func (c *Catalog) Names() []string {
 	return names
 }
 
-// Load reads every root/sets/*/set.toml.
+// Load reads and validates every root/sets/*/.
 func Load(root string) (*Catalog, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
@@ -106,7 +122,7 @@ func Load(root string) (*Catalog, error) {
 		if !e.IsDir() {
 			continue
 		}
-		s, err := LoadSet(root, filepath.Join(root, SetsDir, e.Name()))
+		s, err := LoadSet(filepath.Join(root, SetsDir, e.Name()))
 		if err != nil {
 			return nil, err
 		}
@@ -125,8 +141,8 @@ func Load(root string) (*Catalog, error) {
 	return c, nil
 }
 
-// LoadSet reads dir/set.toml. Paths must stay inside root.
-func LoadSet(root, dir string) (*Set, error) {
+// LoadSet reads dir/set.toml and validates the set directory.
+func LoadSet(dir string) (*Set, error) {
 	s := &Set{Dir: dir}
 	md, err := toml.DecodeFile(filepath.Join(dir, Manifest), s)
 	if err != nil {
@@ -135,136 +151,200 @@ func LoadSet(root, dir string) (*Set, error) {
 	if keys := md.Undecoded(); len(keys) > 0 {
 		return nil, fmt.Errorf("%s: unknown keys %v", filepath.Join(dir, Manifest), keys)
 	}
-	return s, s.resolve(root)
+	if s.Name == "" {
+		return nil, fmt.Errorf("%s: missing name", filepath.Join(dir, Manifest))
+	}
+	if s.Version == "" {
+		return nil, fmt.Errorf("set %s: missing version", s.Name)
+	}
+	if _, ok := ParseVersion(s.Version); !ok {
+		return nil, fmt.Errorf("set %s: version %q is not MAJOR.MINOR.PATCH", s.Name, s.Version)
+	}
+	return s, s.scan()
 }
 
-// resolve checks the manifest and makes its paths absolute.
-func (s *Set) resolve(root string) (err error) {
-	dir := s.Dir
+// ignored are file names a set may hold that are never installed.
+var ignored = map[string]bool{".DS_Store": true}
+
+// scan checks the set directory against the layout and records its parts.
+func (s *Set) scan() error {
 	fail := func(format string, args ...any) error {
 		return fmt.Errorf("set %s: "+format, append([]any{s.Name}, args...)...)
 	}
-	if s.Name == "" {
-		return fmt.Errorf("%s: missing name", filepath.Join(dir, Manifest))
+	if err := noSymlinks(s.Dir); err != nil {
+		return fail("%v", err)
 	}
-	for _, h := range s.Hosts {
-		if !known(h) {
-			return fail("unknown host %q", h)
-		}
-	}
-	for h := range s.Instructions {
-		if !s.Supports(h) {
-			return fail("instructions for %q, which is not in hosts", h)
-		}
-	}
-	realRoot, err := filepath.EvalSymlinks(root)
+	entries, err := os.ReadDir(s.Dir)
 	if err != nil {
 		return err
 	}
-	// path resolves p against the set dir. It must stay inside the catalog,
-	// symlinks included. A missing explicit path is an error; a missing
-	// default is dropped.
-	path := func(p, def string) (string, error) {
-		explicit := p != ""
-		if !explicit {
-			p = def
-		}
-		abs := filepath.Join(dir, p)
-		if !within(abs, root) {
-			return "", fail("path %s leaves the catalog", p)
-		}
-		if _, err := os.Stat(abs); errors.Is(err, fs.ErrNotExist) {
-			if explicit {
-				return "", fail("%s does not exist", p)
+	s.HostInstructions = map[string]string{}
+	for _, e := range entries {
+		name, path := e.Name(), filepath.Join(s.Dir, e.Name())
+		switch {
+		case ignored[name]:
+		case name == Manifest && !e.IsDir():
+		case name == "instructions.md" && !e.IsDir():
+			s.Instructions = path
+		case !e.IsDir() && hostInstructions(name) != "":
+			s.HostInstructions[hostInstructions(name)] = path
+		case name == "skills" && e.IsDir():
+			s.SkillsDir = path
+			if s.Skills, err = s.scanSkills(path); err != nil {
+				return err
 			}
-			return "", nil
-		} else if err != nil {
-			return "", err
-		}
-		if real, err := filepath.EvalSymlinks(abs); err != nil {
-			return "", err
-		} else if !within(real, realRoot) {
-			return "", fail("path %s leaves the catalog through a symlink", p)
-		}
-		return abs, nil
-	}
-	if s.Shared, err = path(s.Shared, "shared.md"); err != nil {
-		return err
-	}
-	ins := map[string]string{}
-	for _, h := range s.Hosts {
-		p, err := path(s.Instructions[h], h+".md")
-		if err != nil {
-			return err
-		}
-		if p != "" {
-			ins[h] = p
-		}
-	}
-	s.Instructions = ins
-	skills := s.Skills
-	if len(skills) == 0 {
-		skills = []string{""}
-	}
-	s.Skills = nil
-	for _, sk := range skills {
-		p, err := path(sk, "skills")
-		if err != nil {
-			return err
-		}
-		if p != "" {
-			s.Skills = append(s.Skills, p)
-		}
-	}
-	if s.Settings, err = path(s.Settings, "settings.json"); err != nil {
-		return err
-	}
-	for i, f := range s.Files {
-		if f.Home == "" || f.Path == "" {
-			return fail("files entry %d needs home and path", i+1)
-		}
-		if !homeAllowed(f.Home) {
-			return fail("files entry %d: home %s must be a relative path under %s", i+1, f.Home, strings.Join(HomeDirs, ", "))
-		}
-		if s.Files[i].Path, err = path(f.Path, ""); err != nil {
-			return err
-		}
-		for _, h := range f.Hosts {
-			if !known(h) {
-				return fail("files entry %d: unknown host %q", i+1, h)
+		case name == "hooks" && e.IsDir():
+			if s.HookFiles, err = files(path, ""); err != nil {
+				return fail("%v", err)
 			}
+		case name == "dcg" && e.IsDir():
+			if s.Packs, err = files(path, ".yaml"); err != nil {
+				return fail("%v", err)
+			}
+		case name == "output-styles" && e.IsDir():
+			if s.OutputStyles, err = files(path, ".md"); err != nil {
+				return fail("%v", err)
+			}
+		default:
+			return fail("%s is not part of a set: a set holds set.toml, instructions, skills/, hooks/, dcg/ and output-styles/", name)
+		}
+	}
+	for i, h := range s.Hooks {
+		if !contains(HookEvents, h.Event) {
+			return fail("hook %d: unknown event %q; use one of %s", i+1, h.Event, strings.Join(HookEvents, ", "))
+		}
+		if !contains(s.HookFiles, filepath.Join(s.Dir, filepath.FromSlash(h.Command))) || !strings.HasPrefix(h.Command, "hooks/") {
+			return fail("hook %d: command must name a file in hooks/, got %q", i+1, h.Command)
+		}
+	}
+	for _, name := range sortedKeys(s.MCP) {
+		if !mcpName.MatchString(name) {
+			return fail("mcp server %q: use lowercase letters, digits and dashes", name)
+		}
+		if s.MCP[name].Command == "" {
+			return fail("mcp server %s: missing command", name)
+		}
+	}
+	for _, p := range s.DCG.Enabled {
+		if strings.TrimSpace(p) == "" {
+			return fail("dcg: empty pack name")
 		}
 	}
 	return nil
 }
 
-// HomeDirs are the HOME-relative directories a set's files may be linked
-// into. A catalog fetched from a URL must not reach anything else, such as
-// ~/.ssh.
-var HomeDirs = []string{".claude/", ".codex/", ".agents/", ".config/"}
-
-func homeAllowed(home string) bool {
-	if !filepath.IsLocal(home) {
-		return false // absolute, empty or escaping with ..
+// scanSkills checks that every entry in dir is a skill directory named
+// <set>-<name> whose SKILL.md frontmatter carries the same name.
+func (s *Set) scanSkills(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
 	}
-	clean := filepath.ToSlash(filepath.Clean(home))
-	for _, d := range HomeDirs {
-		if strings.HasPrefix(clean, d) && clean != d {
-			return true
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		switch {
+		case ignored[name]:
+			continue
+		case !e.IsDir():
+			return nil, fmt.Errorf("set %s: skills/%s: a skill must be a directory", s.Name, name)
+		case !strings.HasPrefix(name, s.Name+"-") || name == s.Name+"-":
+			return nil, fmt.Errorf("set %s: skill %s must be named %q", s.Name, name, s.Name+"-<name>")
+		}
+		md := filepath.Join(dir, name, "SKILL.md")
+		if _, err := os.Stat(md); errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("set %s: skills/%s has no SKILL.md", s.Name, name)
+		}
+		fm, err := install.FrontmatterName(md)
+		if err != nil {
+			return nil, err
+		}
+		if fm != name {
+			return nil, fmt.Errorf("set %s: skills/%s/SKILL.md: frontmatter name %q differs from directory %s", s.Name, name, fm, name)
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+var mcpName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// hostInstructions returns host for instructions.<host>.md, or "".
+func hostInstructions(name string) string {
+	h, ok := strings.CutPrefix(name, "instructions.")
+	if !ok {
+		return ""
+	}
+	h, ok = strings.CutSuffix(h, ".md")
+	if !ok || !contains(Hosts, h) {
+		return ""
+	}
+	return h
+}
+
+// files lists the regular files directly in dir, each ending in ext unless
+// ext is empty. A subdirectory is an error.
+func files(dir, ext string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	base := filepath.Base(dir)
+	var out []string
+	for _, e := range entries {
+		switch {
+		case ignored[e.Name()]:
+			continue
+		case e.IsDir():
+			return nil, fmt.Errorf("%s/%s: only files belong here", base, e.Name())
+		case ext != "" && filepath.Ext(e.Name()) != ext:
+			return nil, fmt.Errorf("%s/%s: expected a %s file", base, e.Name(), ext)
+		}
+		out = append(out, filepath.Join(dir, e.Name()))
+	}
+	return out, nil
+}
+
+// noSymlinks fails on the first symlink under dir: a set must not reach
+// outside itself.
+func noSymlinks(dir string) error {
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			rel, _ := filepath.Rel(dir, path)
+			return fmt.Errorf("%s is a symlink; a set holds only its own files", rel)
+		}
+		return nil
+	})
+}
+
+// Version is a parsed MAJOR.MINOR.PATCH version.
+type Version [3]int
+
+var versionRE = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+
+// ParseVersion parses a MAJOR.MINOR.PATCH version without leading zeros.
+func ParseVersion(s string) (Version, bool) {
+	m := versionRE.FindStringSubmatch(s)
+	if m == nil {
+		return Version{}, false
+	}
+	var v Version
+	for i := range v {
+		if _, err := fmt.Sscan(m[i+1], &v[i]); err != nil {
+			return Version{}, false
 		}
 	}
-	return false
+	return v, true
 }
 
-// within reports whether path is root or inside it.
-func within(path, root string) bool {
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
-}
-
-func known(host string) bool {
-	for _, h := range Hosts {
-		if h == host {
-			return true
+// Less reports whether v is lower than w.
+func (v Version) Less(w Version) bool {
+	for i := range v {
+		if v[i] != w[i] {
+			return v[i] < w[i]
 		}
 	}
 	return false
@@ -319,20 +399,23 @@ var HostSkillDirs = map[string][]string{
 	"codex":  {".codex/skills", ".agents/skills"},
 }
 
+// Home directories the current installer links set files into, until the
+// per-host renderers replace it.
+const (
+	hookHome        = ".claude/hooks"
+	packHome        = ".config/dcg/packs"
+	outputStyleHome = ".claude/output-styles"
+)
+
 // Source turns resolved sets into what the installer installs for hosts:
-// per host, each set's shared part then its host part, for sets that list
-// the host. Sets outside the catalog (the local set) are owned roots too.
-// Settings fragments merge; two sets setting the same key is an error.
+// per host, each set's instructions then its host instructions; every
+// set's skills; on Claude its hook scripts and output styles; and its dcg
+// packs. Sets outside the catalog (the local set) are owned roots too.
 func (c *Catalog) Source(sets []*Set, hosts []string) (install.Source, error) {
 	src := install.Source{Root: c.Root, Instructions: map[string][]string{}, SkillDirs: []string{}}
-	shared, err := filepath.Glob(filepath.Join(c.Root, SharedDir, "*.md"))
-	if err != nil {
-		return src, err
-	}
-	src.Shared = shared
 	want := map[string]bool{}
 	for _, h := range hosts {
-		if !known(h) {
+		if !contains(Hosts, h) {
 			return src, fmt.Errorf("unknown host %q", h)
 		}
 		want[h] = true
@@ -342,96 +425,67 @@ func (c *Catalog) Source(sets []*Set, hosts []string) (install.Source, error) {
 			src.SkillDirs = append(src.SkillDirs, HostSkillDirs[h]...)
 		}
 	}
-	var frags []fragment.Fragment
-	var first string
+	owner := map[string]string{} // HOME-relative path -> set
+	link := func(s *Set, home, path string) error {
+		home = filepath.Join(home, filepath.Base(path))
+		if prev, ok := owner[home]; ok {
+			return fmt.Errorf("sets %s and %s both install %s", prev, s.Name, home)
+		}
+		owner[home] = s.Name
+		src.Configs = append(src.Configs, install.Config{Home: home, Repo: path})
+		return nil
+	}
 	for _, s := range sets {
 		if !strings.HasPrefix(s.Dir, c.Root+string(filepath.Separator)) {
 			src.Roots = append(src.Roots, s.Dir)
 		}
 		for _, h := range Hosts {
-			if !want[h] || !s.Supports(h) {
+			if !want[h] {
 				continue
 			}
-			if s.Shared != "" {
-				src.Instructions[h] = append(src.Instructions[h], s.Shared)
+			if s.Instructions != "" {
+				src.Instructions[h] = append(src.Instructions[h], s.Instructions)
 			}
-			if p := s.Instructions[h]; p != "" {
+			if p := s.HostInstructions[h]; p != "" {
 				src.Instructions[h] = append(src.Instructions[h], p)
 			}
 		}
-		src.SkillRoots = append(src.SkillRoots, s.Skills...)
-		for _, f := range s.Files {
-			if !anyOf(f.Hosts, want) {
-				continue
+		if s.SkillsDir != "" {
+			src.SkillRoots = append(src.SkillRoots, s.SkillsDir)
+		}
+		type part struct {
+			home  string
+			files []string
+		}
+		parts := []part{{packHome, s.Packs}}
+		if want["claude"] {
+			parts = append(parts, part{hookHome, s.HookFiles}, part{outputStyleHome, s.OutputStyles})
+		}
+		for _, part := range parts {
+			for _, f := range part.files {
+				if err := link(s, part.home, f); err != nil {
+					return src, err
+				}
 			}
-			src.Configs = append(src.Configs, install.Config{Home: f.Home, Repo: f.Path})
 		}
-		if s.Settings != "" && s.Supports("claude") && want["claude"] {
-			data, err := decodeObject(s.Settings)
-			if err != nil {
-				return src, fmt.Errorf("set %s: %w", s.Name, err)
-			}
-			if first == "" {
-				first = s.Settings
-			}
-			frags = append(frags, fragment.Fragment{Set: s.Name, Data: data})
-		}
-	}
-	switch len(frags) {
-	case 0:
-	case 1: // installed as is, keeping its formatting
-		src.Copies = append(src.Copies, install.Config{Home: settingsHome, Repo: first})
-	default:
-		merged, err := fragment.Merge(frags)
-		if err != nil {
-			return src, err
-		}
-		content, err := encodeJSON(merged)
-		if err != nil {
-			return src, err
-		}
-		src.Copies = append(src.Copies, install.Config{Home: settingsHome, Repo: first, Content: content})
 	}
 	return src, nil
 }
 
-// settingsHome is where settings fragments are installed, relative to HOME.
-const settingsHome = ".claude/settings.json"
-
-func decodeObject(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var v map[string]any
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.UseNumber()
-	if err := d.Decode(&v); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return v, nil
-}
-
-func encodeJSON(v any) ([]byte, error) {
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	e.SetIndent("", "  ")
-	if err := e.Encode(v); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
-}
-
-// anyOf reports whether hosts is empty or holds a wanted host.
-func anyOf(hosts []string, want map[string]bool) bool {
-	if len(hosts) == 0 {
-		return true
-	}
-	for _, h := range hosts {
-		if want[h] {
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
 			return true
 		}
 	}
 	return false
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }

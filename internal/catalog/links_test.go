@@ -12,7 +12,7 @@ import (
 
 // TestSkillLinksFollowSets checks that a skill only names skills from its own
 // set or from sets that set requires, directly or not. A name followed by
-// "when installed" in the same clause ("`tdd` when installed", "the `grill`
+// "when installed" in the same clause ("`development-tdd` when installed", "the `base-grill`
 // skill when installed") may point anywhere: it is a soft link the skill can
 // do without. A file carrying softFileMarker treats every name that way.
 func TestSkillLinksFollowSets(t *testing.T) {
@@ -36,7 +36,7 @@ func TestSkillLinksFollowSets(t *testing.T) {
 	setOf := map[string]string{} // skill name -> set
 	dirOf := map[string]string{} // skill name -> directory
 	for _, name := range c.Names() {
-		for _, dir := range c.Sets[name].Skills {
+		if dir := c.Sets[name].SkillsDir; dir != "" {
 			for skill, d := range skillsIn(t, dir) {
 				if prev, ok := setOf[skill]; ok {
 					t.Fatalf("skill %s is in both %s and %s", skill, prev, name)
@@ -93,7 +93,7 @@ func TestInstructionLinksFollowSets(t *testing.T) {
 	}
 	setOf := map[string]string{}
 	for _, name := range c.Names() {
-		for _, dir := range c.Sets[name].Skills {
+		if dir := c.Sets[name].SkillsDir; dir != "" {
 			for skill := range skillsIn(t, dir) {
 				setOf[skill] = name
 			}
@@ -102,8 +102,8 @@ func TestInstructionLinksFollowSets(t *testing.T) {
 	checked := 0
 	for _, name := range c.Names() {
 		s := c.Sets[name]
-		files := []string{s.Shared}
-		for _, p := range s.Instructions {
+		files := []string{s.Instructions}
+		for _, p := range s.HostInstructions {
 			files = append(files, p)
 		}
 		reach := c.reachable(name)
