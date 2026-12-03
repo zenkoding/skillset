@@ -21,17 +21,19 @@ func CheckVersions(repo, catalog, base string) ([]string, error) {
 		return nil, fmt.Errorf("base %q is not a commit in %s", base, repo)
 	}
 	sets := path.Join(filepath.ToSlash(catalog), SetsDir)
-	changed, err := gitOut(repo, "diff", "--name-only", base, "--", sets)
+	// -z keeps paths unquoted and whole; --no-renames lists both sides of a
+	// file moved between sets.
+	changed, err := gitOut(repo, "diff", "--name-only", "-z", "--no-renames", base, "--", sets)
 	if err != nil {
 		return nil, err
 	}
-	untracked, err := gitOut(repo, "ls-files", "--others", "--exclude-standard", "--", sets)
+	untracked, err := gitOut(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", sets)
 	if err != nil {
 		return nil, err
 	}
 	var names []string
 	seen := map[string]bool{}
-	for _, p := range strings.Fields(changed + "\n" + untracked) {
+	for _, p := range strings.Split(changed+"\x00"+untracked, "\x00") {
 		rest, ok := strings.CutPrefix(p, sets+"/")
 		name, _, nested := strings.Cut(rest, "/")
 		if !ok || !nested || seen[name] {

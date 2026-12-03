@@ -37,12 +37,12 @@ chosen sets in dependency order + ~/.config/skillset/local/ (always last)
 
 - **Catalog**: the `config/` directory of this repo. `apply` and `update` fetch it at a release tag; the previous tag stays cached for rollback.
 - **Sets** are self-contained directories under `config/sets/<name>/`, each with a `set.toml` and a version.
-- **Local set**: personal additions go in `~/.config/skillset/local/`, in the same layout (`instructions.md`, `skills/local-<name>/`, optional `set.toml`). It is applied last.
+- **Local set**: personal additions go in `~/.config/skillset/local/`, in the same layout (`instructions.md`, `skills/local-<name>/`, optional `set.toml`), with real files rather than symlinks. It is applied last.
 - Without a saved config, every set is installed for both hosts.
 
 ### Sets
 
-A set holds skills, hooks, MCP servers, instructions, output styles and dcg packs, and nothing else. Loading a set that holds any other file or manifest key fails.
+A set holds skills, hooks, MCP servers, instructions, output styles and dcg packs, and nothing else. Loading a set that holds any other file or manifest key, or a symlink, fails.
 
 ```
 config/sets/<name>/

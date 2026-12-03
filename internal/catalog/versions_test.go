@@ -60,6 +60,22 @@ func TestCheckVersions(t *testing.T) {
 		{"deleted set", func(t *testing.T, repo string) {
 			git(t, repo, "rm", "-q", "-r", "config/sets/a")
 		}, ""},
+		{"file moved to another set", func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "config/sets/b/set.toml"), manifest("b"))
+			write(t, filepath.Join(repo, "config/sets/b/instructions.md"), "b\n")
+			git(t, repo, "add", "-A")
+			git(t, repo, "commit", "-qm", "add b")
+			git(t, repo, "mv", "config/sets/a/instructions.md", "config/sets/b/moved.md")
+			write(t, filepath.Join(repo, "config/sets/b/set.toml"), "name = \"b\"\nversion = \"1.0.1\"\n")
+		}, "set a changed"},
+		{"untracked non-ASCII name", func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "config/sets/a/références.md"), "x\n")
+		}, "set a changed"},
+		{"committed name with a space", func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "config/sets/a/my notes.md"), "x\n")
+			git(t, repo, "add", "-A")
+			git(t, repo, "commit", "-qm", "space")
+		}, "set a changed"},
 		{"change outside the sets", func(t *testing.T, repo string) {
 			write(t, filepath.Join(repo, "config/shared/x.md"), "changed\n")
 		}, ""},
