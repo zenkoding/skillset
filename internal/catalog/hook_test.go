@@ -17,7 +17,7 @@ func TestProjectKnowledgeHook(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
-	hook, err := filepath.Abs("../../config/claude/hooks/project-knowledge.sh")
+	hook, err := filepath.Abs("../../config/sets/base/hooks/project-knowledge.sh")
 	if err != nil {
 		t.Fatal(err)
 	}

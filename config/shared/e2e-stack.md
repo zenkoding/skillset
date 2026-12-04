@@ -1,6 +1,6 @@
 # E2E stack format
 
-The section of `docs/contributing/testing.md` the `test` skill reads to run a repo's app. People use it too, to run the app the way a reviewer would. One subsection per stack mode; the first is the default. Every command runs from the repo root on a fresh checkout.
+The section of `docs/contributing/testing.md` the `development-test` skill reads to run a repo's app. People use it too, to run the app the way a reviewer would. One subsection per stack mode; the first is the default. Every command runs from the repo root on a fresh checkout.
 
 ```markdown
 ## E2E stack

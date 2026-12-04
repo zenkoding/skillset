@@ -12,7 +12,7 @@ GREEN := $(shell printf '\033[0;32m')
 YELLOW := $(shell printf '\033[1;33m')
 NC := $(shell printf '\033[0m')
 
-.PHONY: help install git-setup repo-skills check-docs build lint test test/go test/json validate
+.PHONY: help install git-setup shared repo-skills check-docs check-versions build lint test test/go test/json validate
 
 # Sandboxed tool binaries (version-pinned, never pollutes system PATH)
 BIN_DIR := target
@@ -74,12 +74,20 @@ test/json: ## Validate all JSON config files
 	if [ "$$failed" -eq 1 ]; then exit 1; fi
 	@echo "$(GREEN)✓$(NC) JSON validation passed"
 
+shared: ## Copy each config/shared reference into the skills that link it
+	@go test ./internal/catalog -run TestSharedCopiesCurrent -count=1 -update
+	@echo "$(GREEN)✓$(NC) Shared reference copies written"
+
 repo-skills: ## Regenerate the repo's own skills, instructions and hook (.agents/, .claude/skills/) from config/
 	@go test ./internal/catalog -run TestRepoSkillsCurrent -count=1 -update
 	@echo "$(GREEN)✓$(NC) Repo-scoped skills regenerated"
 
+check-versions: ## Fail when a set changed since origin/main without a version bump
+	@go run ./scripts/check-set-versions
+	@echo "$(GREEN)✓$(NC) Set versions bumped where needed"
+
 check-docs: ## Verify harness docs are free of drift-prone counts/stamps
 	@./scripts/check-doc-rot.sh
 
-validate: lint build test check-docs ## Run full verification pipeline (lint + build + test + doc-rot guard)
+validate: lint build test check-docs check-versions ## Run full verification pipeline (lint + build + test + doc-rot guard + set versions)
 	@echo "$(GREEN)✓ All checks passed$(NC)"

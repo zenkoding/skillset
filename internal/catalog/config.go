@@ -127,7 +127,8 @@ func sorted(s []string) []string {
 }
 
 // LoadLocal reads home's local set, or returns nil when its directory is
-// missing. Without a set.toml it is a set named local for every host.
+// missing. It follows the set layout; without a set.toml it is a set named
+// local with no version.
 // Its requires must name catalog sets.
 func (c *Catalog) LoadLocal(home string) (*Set, error) {
 	dir := filepath.Join(home, LocalDir)
@@ -140,11 +141,11 @@ func (c *Catalog) LoadLocal(home string) (*Set, error) {
 	}
 	var s *Set
 	if _, err := os.Stat(filepath.Join(dir, Manifest)); errors.Is(err, fs.ErrNotExist) {
-		s = &Set{Name: LocalName, Hosts: Hosts, Dir: dir}
-		if err := s.resolve(dir); err != nil {
+		s = &Set{Name: LocalName, Dir: dir}
+		if err := s.scan(); err != nil {
 			return nil, err
 		}
-	} else if s, err = LoadSet(dir, dir); err != nil {
+	} else if s, err = LoadSet(dir); err != nil {
 		return nil, err
 	}
 	if s.Name != LocalName {

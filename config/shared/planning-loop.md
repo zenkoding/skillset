@@ -1,6 +1,6 @@
 # Planning loop
 
-brief, envision, scope-milestone, shape-epic and create-rfc run the same loop at different levels: a ticket's plan, the vision, a milestone brief, an epic spec, an RFC. Each skill names its own output and adds its own step; this file holds what they share.
+`base-brief`, `product-envision`, `product-scope-milestone`, `product-shape-epic` and `product-create-rfc` run the same loop at different levels: a ticket's plan, the vision, a milestone brief, an epic spec, an RFC. Each skill names its own output and adds its own step; this file holds what they share.
 
 ```
 1 read the ask and its context
@@ -24,7 +24,7 @@ List what you'd need to know to write the doc, and answer each:
 - **Facts from the source, not from notes about it.** Verify each load-bearing claim against the code at the current commit and record that commit in the companion; line numbers mean nothing without it.
 - **Facts apart from inference.** "I read this" and "this follows from that" fail differently; keep them marked apart in your notes and in both documents.
 - **The blast radius, not just the mechanism.** Who else reaches this code path, which of them are already broken, and which would break only after the change.
-- **Delegate breadth, keep depth.** A sweep across many files whose answer is a conclusion goes to `research`, in a background agent when the host has one. A lookup in code you already hold doesn't. Never delegate the one fact the design turns on without checking it yourself.
+- **Delegate breadth, keep depth.** A sweep across many files whose answer is a conclusion goes to `base-research`, in a background agent when the host has one. A lookup in code you already hold doesn't. Never delegate the one fact the design turns on without checking it yourself.
 
 Then **predict** the axes of [work sizing](work-sizing.md). The prediction picks the route the skill gives (brief: trivial, defect or non-trivial).
 
@@ -36,7 +36,7 @@ Post a draft in chat before writing anything final, short enough to argue with: 
 
 ## 4. Grill
 
-Run `grill` on the draft, seeded with what research left open and each high axis. The user's answers can reshape the draft: recompute what is still open after each round rather than carrying the old list.
+Run `base-grill` on the draft, seeded with what research left open and each high axis. The user's answers can reshape the draft: recompute what is still open after each round rather than carrying the old list.
 
 Then **settle** the sizing: answers can raise or lower an axis, and a non-trivial call can turn trivial. The settled axes, with a why for each high one, go in the doc's risks; the companion keeps the call.
 

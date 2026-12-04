@@ -21,10 +21,10 @@ func sourceRepo(t *testing.T, dir string) (tag, branch, main string) {
 	}
 	gitRun(t, dir, "init", "-q", "-b", "main")
 	for p, body := range map[string]string{
-		"config/sets/base/set.toml":  "name = \"base\"\nhosts = [\"claude\", \"codex\"]",
-		"config/sets/base/shared.md": "base\n",
-		"config/sets/dcg/set.toml":   "name = \"dcg\"\nhosts = [\"claude\", \"codex\"]\nrequires = [\"base\"]",
-		"config/sets/dcg/shared.md":  "dcg\n",
+		"config/sets/base/set.toml":        "name = \"base\"\nversion = \"1.0.0\"",
+		"config/sets/base/instructions.md": "base\n",
+		"config/sets/dcg/set.toml":         "name = \"dcg\"\nversion = \"1.0.0\"\nrequires = [\"base\"]",
+		"config/sets/dcg/instructions.md":  "dcg\n",
 	} {
 		writeFile(t, filepath.Join(dir, p), body)
 	}
@@ -32,13 +32,13 @@ func sourceRepo(t *testing.T, dir string) (tag, branch, main string) {
 	gitRun(t, dir, "commit", "-qm", "one")
 	gitRun(t, dir, "tag", "-a", "-m", "v1.0.0", "v1.0.0")
 	tag = revParse(t, dir, "HEAD")
-	writeFile(t, filepath.Join(dir, "config/sets/other/set.toml"), "name = \"other\"\nhosts = [\"claude\"]")
-	writeFile(t, filepath.Join(dir, "config/sets/other/shared.md"), "other\n")
+	writeFile(t, filepath.Join(dir, "config/sets/other/set.toml"), "name = \"other\"\nversion = \"1.0.0\"")
+	writeFile(t, filepath.Join(dir, "config/sets/other/instructions.md"), "other\n")
 	gitRun(t, dir, "add", "-A")
 	gitRun(t, dir, "commit", "-qm", "two")
 	gitRun(t, dir, "branch", "feature/x")
 	branch = revParse(t, dir, "HEAD")
-	writeFile(t, filepath.Join(dir, "config/sets/base/shared.md"), "base 3\n")
+	writeFile(t, filepath.Join(dir, "config/sets/base/instructions.md"), "base 3\n")
 	gitRun(t, dir, "commit", "-qam", "three")
 	return tag, branch, revParse(t, dir, "HEAD")
 }

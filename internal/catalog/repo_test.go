@@ -14,18 +14,11 @@ var update = flag.Bool("update", false, "rewrite the repo's committed skills (ma
 
 func TestRepoTreeHooks(t *testing.T) {
 	root := catalogOf(t, map[string]string{
-		"sets/base/set.toml": `name = "base"
-hosts = ["claude", "codex"]
-[[files]]
-home = ".claude/hooks/knowledge.sh"
-path = "hooks/knowledge.sh"
-[[files]]
-home = ".claude/statusline.sh"
-path = "statusline.sh"
-`,
-		"sets/base/skills/alpha/SKILL.md": "---\nname: alpha\n---\n",
-		"sets/base/hooks/knowledge.sh":    "#!/bin/sh\n",
-		"sets/base/statusline.sh":         "#!/bin/sh\n",
+		"sets/base/set.toml":                   manifest("base"),
+		"sets/base/skills/base-alpha/SKILL.md": skill("base-alpha"),
+		"sets/base/hooks/knowledge.sh":         "#!/bin/sh\n",
+		"sets/base/dcg/pack.yaml":              "",
+		"sets/base/output-styles/dry.md":       "",
 	})
 	if err := os.Chmod(filepath.Join(root, "sets/base/hooks/knowledge.sh"), 0o755); err != nil {
 		t.Fatal(err)
@@ -42,12 +35,12 @@ path = "statusline.sh"
 	if !ok || string(hook.Content) != "#!/bin/sh\n" || hook.Mode.Perm()&0o100 == 0 {
 		t.Errorf("hook entry = %+v, %v; want an executable copy", hook, ok)
 	}
-	if _, ok := tree[".claude/skills/alpha"]; !ok {
-		t.Error("skill alpha missing")
+	if _, ok := tree[".claude/skills/base-alpha"]; !ok {
+		t.Error("skill base-alpha missing")
 	}
 	for p := range tree {
-		if strings.Contains(p, "statusline") {
-			t.Errorf("%s: only hooks belong in the repo tree", p)
+		if strings.Contains(p, "pack.yaml") || strings.Contains(p, "dry.md") {
+			t.Errorf("%s: dcg packs and output styles stay out of the repo tree", p)
 		}
 	}
 }

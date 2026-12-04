@@ -1,6 +1,6 @@
 # Review criteria
 
-What a change is judged against, in order of importance. `review` judges a pull request against them. `address` judges each review finding against the same criteria, so a finding is acted on only when it holds up against the same bar the review used. An earlier criterion outranks a later one: a change that doesn't belong needs no bug hunt.
+What a change is judged against, in order of importance. `development-review` judges a pull request against them. `development-address` judges each review finding against the same criteria, so a finding is acted on only when it holds up against the same bar the review used. An earlier criterion outranks a later one: a change that doesn't belong needs no bug hunt.
 
 The sources: the vision (`VISION.md`), `CONTEXT.md`, `ARCHITECTURE.md`, the PR's intent (its linked issue or plan, and the PR body), the repo's rules (`REVIEW.md`, `AGENTS.md`, `CONTRIBUTING.md` and the docs it points to) and the decision history of the area (`git log -S '<term>'`).
 

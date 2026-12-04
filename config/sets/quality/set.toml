@@ -1,7 +1,4 @@
 name = "quality"
+version = "1.0.0"
 description = "Bugs lane: fix-bug"
-hosts = ["claude", "codex"]
 requires = ["development"]
-
-shared = "../../instructions/quality.md"
-skills = ["../../skills/quality"]

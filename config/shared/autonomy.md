@@ -8,7 +8,7 @@ A run is **unattended** when no person can answer in time:
 
 - a routine started it (a scheduled task, a loop, a CI job);
 - the skill was called with a flag that says so (`post`, `--sweep`);
-- `build` is working a plan the user signed off in `brief`: the sign-off is the user's go-ahead for everything below, and they may have left.
+- `development-build` is working a plan the user signed off in `base-brief`: the sign-off is the user's go-ahead for everything below, and they may have left.
 
 Every other run is **attended**: ask the user as the skill says.
 
@@ -18,7 +18,7 @@ Within the plan's scope, an unattended run may:
 
 - create the plan's branch, commit, and push to that branch;
 - open and update the plan's PR, and run a fresh-subagent review of it;
-- run `address` on that PR's review findings, reply on its threads and resolve the ones it fixed;
+- run `development-address` on that PR's review findings, reply on its threads and resolve the ones it fixed;
 - file follow-up issues (below) and set the labels the repo's tracker doc defines;
 - answer the plan's **Open questions** and tick its **Done when** boxes.
 
@@ -38,7 +38,7 @@ To stop: leave the work as it is (commit, never discard), release the claim, com
 
 ## Judgement findings
 
-A review finding that needs a person's call (the **Ask** route in `address`) is split by its [semantic label](semantic-labels.md):
+A review finding that needs a person's call (the **Ask** route in `development-address`) is split by its [semantic label](semantic-labels.md):
 
 - **`Crucial` or `Important`**: leave the code as it is, list the finding in the PR's **Reviewer notes** with the action you would take, and swap the PR's `ready-for-agent` label for `ready-for-human`, which keeps it with a person.
 - **`Suggestion`, `Hint` or `Remark`**: file it as a follow-up issue, reply on its thread with the issue link, and let the PR go on.
@@ -55,7 +55,7 @@ Triage (`triage-issues` when installed) judges what you filed; don't label follo
 
 ## Claims
 
-Before acting on a PR or issue, an unattended run claims it with the `agent-working` label, and removes the label when it finishes or stops. Skip anything another run holds. A skill called by another skill in the same run (`build` calling `address`) works under its caller's claim; a restarted run waits for the stale rule below. A claim older than 2 hours (the time the label was added, from the issue's events) is stale: take it over and say so in your comment.
+Before acting on a PR or issue, an unattended run claims it with the `agent-working` label, and removes the label when it finishes or stops. Skip anything another run holds. A skill called by another skill in the same run (`development-build` calling `development-address`) works under its caller's claim; a restarted run waits for the stale rule below. A claim older than 2 hours (the time the label was added, from the issue's events) is stale: take it over and say so in your comment.
 
 ## Budgets
 
@@ -63,7 +63,7 @@ Defaults per run, unless the repo's routines doc sets others:
 
 | Run | Budget |
 | --- | --- |
-| `address` on one PR | 3 rounds of review and fixes, counted across runs as the `<!-- agent-undo -->` comments on the PR |
+| `development-address` on one PR | 3 rounds of review and fixes, counted across runs as the `<!-- agent-undo -->` comments on the PR |
 | a review sweep | 5 PRs |
 | an address sweep | 5 PRs |
 | follow-up issues | 5 |

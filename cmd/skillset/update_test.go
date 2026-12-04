@@ -25,8 +25,8 @@ func gitRun(t *testing.T, dir string, args ...string) {
 // it when tag is set.
 func commitCatalog(t *testing.T, repo, text, tag string) {
 	t.Helper()
-	writeFile(t, filepath.Join(repo, "config/sets/a/set.toml"), "name = \"a\"\nhosts = [\"claude\"]")
-	writeFile(t, filepath.Join(repo, "config/sets/a/shared.md"), text)
+	writeFile(t, filepath.Join(repo, "config/sets/a/set.toml"), "name = \"a\"\nversion = \"1.0.0\"")
+	writeFile(t, filepath.Join(repo, "config/sets/a/instructions.md"), text)
 	gitRun(t, repo, "add", "-A")
 	gitRun(t, repo, "commit", "-qm", text)
 	if tag != "" {
@@ -130,28 +130,4 @@ func mustReadlink(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return target
-}
-
-// TestSettingsFragments installs two sets with settings and checks they merge.
-func TestSettingsFragments(t *testing.T) {
-	root, home := t.TempDir(), t.TempDir()
-	for p, body := range map[string]string{
-		"sets/a/set.toml":      "name = \"a\"\nhosts = [\"claude\"]",
-		"sets/a/settings.json": `{"permissions": {"allow": ["Read"]}, "model": "x"}`,
-		"sets/b/set.toml":      "name = \"b\"\nhosts = [\"claude\"]",
-		"sets/b/settings.json": `{"permissions": {"allow": ["Grep", "Read"]}}`,
-	} {
-		writeFile(t, filepath.Join(root, p), body)
-	}
-	if _, err := run(t, "apply", "--catalog", root, "--home", home); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(home, ".claude/settings.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "{\n  \"model\": \"x\",\n  \"permissions\": {\n    \"allow\": [\n      \"Read\",\n      \"Grep\"\n    ]\n  }\n}\n"
-	if string(data) != want {
-		t.Fatalf("settings.json = %s, want %s", data, want)
-	}
 }

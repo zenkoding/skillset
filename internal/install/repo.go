@@ -13,7 +13,7 @@ import (
 // A repo-scoped tree is what a repository commits so that an agent on a
 // fresh clone has the skills and instructions without a user-level install:
 //
-//	.agents/skills/<name>/          one copy per skill, shared references rendered in
+//	.agents/skills/<name>/          one copy per skill
 //	.claude/skills/<name>           relative link to ../../.agents/skills/<name>
 //	.agents/skillset/instructions.<host>.md
 //
@@ -47,8 +47,8 @@ func File(content []byte, exec bool) Entry {
 }
 
 // RepoTree renders s into the repo-scoped layout, keyed by repo-relative
-// slash paths. Skills are copied with their shared references rendered from
-// the canonical copies, so a stale local render never reaches the tree.
+// slash paths. Skills are copied whole, with the shared references the
+// catalog keeps committed in them.
 func (s Source) RepoTree() (map[string]Entry, error) {
 	repo, err := filepath.Abs(s.Root)
 	if err != nil {
@@ -59,15 +59,11 @@ func (s Source) RepoTree() (map[string]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	shared := map[string]bool{}
-	for _, f := range s.Shared {
-		shared[filepath.Base(f)] = true
-	}
 	tree := map[string]Entry{}
 	for _, sk := range skills {
 		err := filepath.WalkDir(sk.Dir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || shared[d.Name()] {
-				return err // shared names are rendered copies, added below
+			if err != nil || d.IsDir() {
+				return err
 			}
 			info, err := os.Stat(path)
 			if err != nil {
@@ -85,15 +81,6 @@ func (s Source) RepoTree() (map[string]Entry, error) {
 			return nil, err
 		}
 		tree[repoClaude+"/"+sk.Name] = Entry{Link: linkToSkills + "/" + sk.Name}
-	}
-	renders, err := s.renderShared(skills)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range renders {
-		dir := skillOf(skills, r.Path)
-		rel, _ := filepath.Rel(dir, r.Path)
-		tree[skillPath(filepath.Base(dir), rel)] = File(r.Content, false)
 	}
 	for _, in := range Instructions {
 		if len(s.Instructions[in.Host]) == 0 {

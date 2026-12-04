@@ -29,35 +29,58 @@ func catalogOf(t *testing.T, files map[string]string) string {
 	return root
 }
 
+// skill returns a SKILL.md body with the given frontmatter name.
+func skill(name string) string {
+	return "---\nname: " + name + "\ndescription: test\n---\n"
+}
+
+// manifest returns a minimal valid set.toml for name, plus extra lines.
+func manifest(name string, extra ...string) string {
+	return "name = \"" + name + "\"\nversion = \"1.0.0\"\n" + strings.Join(extra, "\n") + "\n"
+}
+
 func TestLoadErrors(t *testing.T) {
 	tests := []struct {
 		name  string
 		files map[string]string
 		want  string
 	}{
-		{"name differs from dir", map[string]string{"sets/a/set.toml": `name = "b"`}, `name "b" differs`},
-		{"missing name", map[string]string{"sets/a/set.toml": `hosts = ["claude"]`}, "missing name"},
-		{"unknown key", map[string]string{"sets/a/set.toml": "name = \"a\"\ncolor = \"red\""}, "unknown keys"},
-		{"unknown host", map[string]string{"sets/a/set.toml": "name = \"a\"\nhosts = [\"vim\"]"}, `unknown host "vim"`},
-		{"unknown requirement", map[string]string{"sets/a/set.toml": "name = \"a\"\nrequires = [\"x\"]"}, `requires unknown set "x"`},
-		{"missing explicit path", map[string]string{"sets/a/set.toml": "name = \"a\"\nshared = \"nope.md\""}, "nope.md does not exist"},
-		{"path leaves catalog", map[string]string{"sets/a/set.toml": "name = \"a\"\nskills = [\"../../..\"]"}, "leaves the catalog"},
-		{"instructions for unlisted host", map[string]string{"sets/a/set.toml": "name = \"a\"\nhosts = [\"claude\"]\n[instructions]\ncodex = \"c.md\""}, `instructions for "codex"`},
-		{"file without home", map[string]string{"sets/a/set.toml": "name = \"a\"\n[[files]]\npath = \"x\""}, "needs home and path"},
-		{"absolute home", map[string]string{"sets/a/set.toml": "name = \"a\"\n[[files]]\nhome = \"/etc/passwd\"\npath = \"x\"", "sets/a/x": ""}, "must be a relative path under"},
-		{"home escapes", map[string]string{"sets/a/set.toml": "name = \"a\"\n[[files]]\nhome = \"../x\"\npath = \"x\"", "sets/a/x": ""}, "must be a relative path under"},
-		{"home escapes later", map[string]string{"sets/a/set.toml": "name = \"a\"\n[[files]]\nhome = \".claude/../../x\"\npath = \"x\"", "sets/a/x": ""}, "must be a relative path under"},
-		{"home outside agent dirs", map[string]string{"sets/a/set.toml": "name = \"a\"\n[[files]]\nhome = \".ssh/authorized_keys\"\npath = \"x\"", "sets/a/x": ""}, "must be a relative path under"},
-		{"home is an agent dir", map[string]string{"sets/a/set.toml": "name = \"a\"\n[[files]]\nhome = \".claude\"\npath = \"x\"", "sets/a/x": ""}, "must be a relative path under"},
-		{"symlink leaves catalog", map[string]string{"sets/a/set.toml": "name = \"a\"\nshared = \"out.md\""}, "through a symlink"},
+		{"name differs from dir", map[string]string{"sets/a/set.toml": manifest("b")}, `name "b" differs`},
+		{"missing name", map[string]string{"sets/a/set.toml": `version = "1.0.0"`}, "missing name"},
+		{"missing version", map[string]string{"sets/a/set.toml": `name = "a"`}, "missing version"},
+		{"version not semver", map[string]string{"sets/a/set.toml": "name = \"a\"\nversion = \"1.0\""}, `version "1.0" is not MAJOR.MINOR.PATCH`},
+		{"version with leading zero", map[string]string{"sets/a/set.toml": "name = \"a\"\nversion = \"1.02.0\""}, "is not MAJOR.MINOR.PATCH"},
+		{"unknown key", map[string]string{"sets/a/set.toml": manifest("a", `color = "red"`)}, "unknown keys"},
+		{"old hosts key", map[string]string{"sets/a/set.toml": manifest("a", `hosts = ["claude"]`)}, "unknown keys"},
+		{"old files table", map[string]string{"sets/a/set.toml": manifest("a", "[[files]]", `home = ".claude/x"`, `path = "x"`)}, "unknown keys"},
+		{"unknown requirement", map[string]string{"sets/a/set.toml": manifest("a", `requires = ["x"]`)}, `requires unknown set "x"`},
+		{"unknown file", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/settings.json": "{}"}, "settings.json is not part of a set"},
+		{"unknown dir", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/claude/x.md": ""}, "claude is not part of a set"},
+		{"host instructions for unknown host", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/instructions.vim.md": ""}, "instructions.vim.md is not part of a set"},
+		{"file directly in skills", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/skills/README.md": ""}, "skills/README.md: a skill must be a directory"},
+		{"skill without prefix", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/skills/build/SKILL.md": skill("build")}, `skill build must be named "a-<name>"`},
+		{"skill that is only the prefix", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/skills/a-/SKILL.md": skill("a-")}, `skill a- must be named "a-<name>"`},
+		{"skill without SKILL.md", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/skills/a-x/notes.md": ""}, "skills/a-x has no SKILL.md"},
+		{"frontmatter name differs", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/skills/a-x/SKILL.md": skill("x")}, `frontmatter name "x" differs from directory a-x`},
+		{"subdir in hooks", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/hooks/lib/x.sh": ""}, "hooks/lib: only files belong here"},
+		{"non-yaml dcg pack", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/dcg/pack.toml": ""}, "dcg/pack.toml: expected a .yaml file"},
+		{"non-markdown output style", map[string]string{"sets/a/set.toml": manifest("a"), "sets/a/output-styles/dry.txt": ""}, "output-styles/dry.txt: expected a .md file"},
+		{"hook without event", map[string]string{"sets/a/set.toml": manifest("a", "[[hooks]]", `command = "hooks/x.sh"`), "sets/a/hooks/x.sh": ""}, "hook 1: unknown event"},
+		{"hook with unknown event", map[string]string{"sets/a/set.toml": manifest("a", "[[hooks]]", `event = "BeforeBash"`, `command = "hooks/x.sh"`), "sets/a/hooks/x.sh": ""}, `hook 1: unknown event "BeforeBash"`},
+		{"hook command outside hooks", map[string]string{"sets/a/set.toml": manifest("a", "[[hooks]]", `event = "Stop"`, `command = "command -v dcg && exec dcg"`)}, "hook 1: command must name a file in hooks/"},
+		{"hook command missing", map[string]string{"sets/a/set.toml": manifest("a", "[[hooks]]", `event = "Stop"`, `command = "hooks/nope.sh"`)}, "hook 1: command must name a file in hooks/"},
+		{"mcp without command", map[string]string{"sets/a/set.toml": manifest("a", "[mcp.docs]", `args = ["--stdio"]`)}, "mcp server docs: missing command"},
+		{"mcp with bad name", map[string]string{"sets/a/set.toml": manifest("a", "[mcp.Docs_1]", `command = "d"`)}, `mcp server "Docs_1": use lowercase letters, digits and dashes`},
+		{"empty dcg pack name", map[string]string{"sets/a/set.toml": manifest("a", "[dcg]", `enabled = [""]`)}, "dcg: empty pack name"},
+		{"symlink in a set", map[string]string{"sets/a/set.toml": manifest("a")}, "is a symlink"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := catalogOf(t, tt.files)
-			if tt.name == "symlink leaves catalog" {
+			if tt.name == "symlink in a set" {
 				outside := filepath.Join(t.TempDir(), "secret")
 				write(t, outside, "")
-				if err := os.Symlink(outside, filepath.Join(root, "sets/a/out.md")); err != nil {
+				if err := os.Symlink(outside, filepath.Join(root, "sets/a/instructions.md")); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -69,16 +92,24 @@ func TestLoadErrors(t *testing.T) {
 	}
 }
 
-func TestLoadDefaults(t *testing.T) {
+// TestLoad reads a set that uses every part of the layout.
+func TestLoad(t *testing.T) {
 	root := catalogOf(t, map[string]string{
-		"sets/a/set.toml":                 "name = \"a\"\nhosts = [\"claude\", \"codex\"]",
-		"sets/a/shared.md":                "a shared\n",
-		"sets/a/claude.md":                "a claude\n",
-		"sets/a/skills/x/SKILL.md":        "---\nname: x\n---\n",
-		"sets/a/settings.json":            "{}",
-		"sets/bare/set.toml":              `name = "bare"`,
-		"sets/not-a-set.txt":              "ignored",
-		"sets/bare/unrelated/ignored.txt": "",
+		"sets/a/set.toml": manifest("a",
+			`description = "all parts"`,
+			"[[hooks]]", `event = "PreToolUse"`, `matcher = "Bash"`, `command = "hooks/guard.sh"`,
+			"[mcp.docs]", `command = "docs-mcp"`, `args = ["--stdio"]`,
+			"[dcg]", `enabled = ["kubernetes.kubectl"]`),
+		"sets/a/instructions.md":            "a\n",
+		"sets/a/instructions.claude.md":     "a claude\n",
+		"sets/a/skills/a-x/SKILL.md":        skill("a-x"),
+		"sets/a/skills/a-x/references/r.md": "",
+		"sets/a/hooks/guard.sh":             "#!/bin/sh\n",
+		"sets/a/dcg/pack.yaml":              "",
+		"sets/a/output-styles/dry.md":       "",
+		"sets/a/.DS_Store":                  "",
+		"sets/bare/set.toml":                manifest("bare"),
+		"sets/not-a-set.txt":                "ignored",
 	})
 	c, err := Load(root)
 	if err != nil {
@@ -87,18 +118,25 @@ func TestLoadDefaults(t *testing.T) {
 	if got := strings.Join(c.Names(), ","); got != "a,bare" {
 		t.Fatalf("Names = %s", got)
 	}
-	a := c.Sets["a"]
+	a, bare := c.Sets["a"], c.Sets["bare"]
 	dir := filepath.Join(root, "sets/a")
 	tests := []struct {
 		name, got, want string
 	}{
-		{"shared", a.Shared, filepath.Join(dir, "shared.md")},
-		{"claude", a.Instructions["claude"], filepath.Join(dir, "claude.md")},
-		{"codex missing", a.Instructions["codex"], ""},
-		{"skills", strings.Join(a.Skills, ","), filepath.Join(dir, "skills")},
-		{"settings", a.Settings, filepath.Join(dir, "settings.json")},
-		{"bare settings", c.Sets["bare"].Settings, ""},
-		{"bare skills", strings.Join(c.Sets["bare"].Skills, ","), ""},
+		{"version", a.Version, "1.0.0"},
+		{"instructions", a.Instructions, filepath.Join(dir, "instructions.md")},
+		{"claude instructions", a.HostInstructions["claude"], filepath.Join(dir, "instructions.claude.md")},
+		{"codex instructions missing", a.HostInstructions["codex"], ""},
+		{"skills dir", a.SkillsDir, filepath.Join(dir, "skills")},
+		{"skills", strings.Join(a.Skills, ","), "a-x"},
+		{"hook files", strings.Join(a.HookFiles, ","), filepath.Join(dir, "hooks/guard.sh")},
+		{"hook", a.Hooks[0].Event + " " + a.Hooks[0].Matcher + " " + a.Hooks[0].Command, "PreToolUse Bash hooks/guard.sh"},
+		{"mcp", a.MCP["docs"].Command + " " + strings.Join(a.MCP["docs"].Args, " "), "docs-mcp --stdio"},
+		{"dcg", strings.Join(a.DCG.Enabled, ","), "kubernetes.kubectl"},
+		{"packs", strings.Join(a.Packs, ","), filepath.Join(dir, "dcg/pack.yaml")},
+		{"output styles", strings.Join(a.OutputStyles, ","), filepath.Join(dir, "output-styles/dry.md")},
+		{"bare instructions", bare.Instructions, ""},
+		{"bare skills dir", bare.SkillsDir, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,109 +189,113 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// TestInstall installs two sets and checks the per-host instructions, skills
-// and files.
+// TestInstall installs two sets and checks the per-host instructions, skills,
+// hook scripts, dcg packs and output styles.
 func TestInstall(t *testing.T) {
 	root := catalogOf(t, map[string]string{
-		"sets/base/set.toml":          "name = \"base\"\nhosts = [\"claude\", \"codex\"]",
-		"sets/base/shared.md":         "base\n",
-		"sets/base/codex.md":          "base codex\n",
-		"sets/base/skills/x/SKILL.md": "---\nname: x\n---\n",
-		"sets/cl/set.toml":            "name = \"cl\"\nhosts = [\"claude\"]\nrequires = [\"base\"]\n[[files]]\nhome = \".claude/line.sh\"\npath = \"line.sh\"",
-		"sets/cl/shared.md":           "cl\n",
-		"sets/cl/claude.md":           "cl claude\n",
-		"sets/cl/line.sh":             "#!/bin/sh\n",
-		"sets/cl/settings.json":       `{"a": 1}`,
+		"sets/base/set.toml":                manifest("base"),
+		"sets/base/instructions.md":         "base\n",
+		"sets/base/instructions.codex.md":   "base codex\n",
+		"sets/base/skills/base-x/SKILL.md":  skill("base-x"),
+		"sets/base/hooks/guard.sh":          "#!/bin/sh\n",
+		"sets/base/dcg/pack.yaml":           "pack\n",
+		"sets/base/output-styles/dry.md":    "dry\n",
+		"sets/cl/set.toml":                  manifest("cl", `requires = ["base"]`),
+		"sets/cl/instructions.md":           "cl\n",
+		"sets/cl/instructions.claude.md":    "cl claude\n",
+		"sets/cl/skills/cl-y/SKILL.md":      skill("cl-y"),
+		"sets/cl/skills/cl-y/references.md": "ref\n",
 	})
-	home := t.TempDir()
+	tests := []struct {
+		name  string
+		hosts []string
+		want  map[string]string // HOME-relative path -> content; "" means absent
+	}{
+		{"both hosts", Hosts, map[string]string{
+			".claude/CLAUDE.md":                 "base\ncl\ncl claude\n",
+			".codex/AGENTS.md":                  "base\nbase codex\ncl\n",
+			".agents/skills/base-x/SKILL.md":    skill("base-x"),
+			".claude/skills/cl-y/references.md": "ref\n",
+			".claude/hooks/guard.sh":            "#!/bin/sh\n",
+			".config/dcg/packs/pack.yaml":       "pack\n",
+			".claude/output-styles/dry.md":      "dry\n",
+			".claude/settings.json":             "",
+		}},
+		{"codex only", []string{"codex"}, map[string]string{
+			".codex/AGENTS.md":             "base\nbase codex\ncl\n",
+			".claude/CLAUDE.md":            "",
+			".claude/hooks/guard.sh":       "",
+			".claude/output-styles/dry.md": "",
+			".config/dcg/packs/pack.yaml":  "pack\n",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			c, err := Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sets, err := c.Resolve([]string{"cl"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			src, err := c.Source(sets, tt.hosts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := install.MakeSourcePlan(src, home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := p.Apply(); err != nil {
+				t.Fatal(err)
+			}
+			for path, want := range tt.want {
+				data, err := os.ReadFile(filepath.Join(home, path))
+				if want == "" {
+					if err == nil {
+						t.Errorf("%s exists, want absent", path)
+					}
+					continue
+				}
+				if err != nil {
+					t.Errorf("%s: %v", path, err)
+				} else if string(data) != want {
+					t.Errorf("%s = %q, want %q", path, data, want)
+				}
+			}
+		})
+	}
+}
+
+// TestSourceDuplicateFiles refuses two sets that install a file at the same
+// home path.
+func TestSourceDuplicateFiles(t *testing.T) {
+	root := catalogOf(t, map[string]string{
+		"sets/a/set.toml":   manifest("a"),
+		"sets/a/hooks/x.sh": "",
+		"sets/b/set.toml":   manifest("b"),
+		"sets/b/hooks/x.sh": "",
+		"sets/b/dcg/p.yaml": "",
+		"sets/a/dcg/q.yaml": "",
+	})
 	c, err := Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sets, err := c.Resolve([]string{"cl"})
+	sets, err := c.Resolve(c.Names())
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := c.Source(sets, Hosts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := install.MakeSourcePlan(src, home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := p.Apply(); err != nil {
-		t.Fatal(err)
-	}
-	tests := []struct {
-		path, want string
-	}{
-		{".claude/CLAUDE.md", "base\ncl\ncl claude\n"},
-		{".codex/AGENTS.md", "base\nbase codex\n"},
-		{".claude/line.sh", "#!/bin/sh\n"},
-		{".claude/settings.json", `{"a": 1}`},
-		{".agents/skills/x/SKILL.md", "---\nname: x\n---\n"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join(home, tt.path))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(data) != tt.want {
-				t.Fatalf("%s = %q, want %q", tt.path, data, tt.want)
-			}
-		})
-	}
-}
-
-func TestSourceSettings(t *testing.T) {
-	tests := []struct {
-		name    string
-		a, b    string // settings.json of sets a and b; "" means none
-		content string // merged content; "" means read from the file
-		error   string
-	}{
-		{"one fragment is copied as is", `{"x": 1}`, "", "", ""},
-		{"fragments merge", `{"x": 1, "allow": ["a"]}`, `{"y": 2.5, "allow": ["b", "a"]}`, "{\n  \"allow\": [\n    \"a\",\n    \"b\"\n  ],\n  \"x\": 1,\n  \"y\": 2.5\n}\n", ""},
-		{"same key fails", `{"x": 1}`, `{"x": 1}`, "", `"a" and "b"`},
-		{"bad JSON", `{`, "", "", "set a:"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			var sets []*Set
-			for _, f := range []struct{ name, body string }{{"a", tt.a}, {"b", tt.b}} {
-				s := &Set{Name: f.name, Hosts: []string{"claude"}, Dir: filepath.Join(dir, f.name)}
-				if f.body != "" {
-					s.Settings = filepath.Join(dir, f.name+".json")
-					write(t, s.Settings, f.body)
-				}
-				sets = append(sets, s)
-			}
-			src, err := (&Catalog{Root: dir}).Source(sets, Hosts)
-			if tt.error != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.error) {
-					t.Fatalf("error = %v, want %q", err, tt.error)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(src.Copies) != 1 {
-				t.Fatalf("copies = %+v, want one", src.Copies)
-			}
-			if got := string(src.Copies[0].Content); got != tt.content {
-				t.Fatalf("content = %q, want %q", got, tt.content)
-			}
-		})
+	if _, err := c.Source(sets, Hosts); err == nil || !strings.Contains(err.Error(), "sets a and b both install .claude/hooks/x.sh") {
+		t.Fatalf("error = %v, want a duplicate hook error", err)
 	}
 }
 
 // TestRepoCatalog checks that every set in config/ installs cleanly into
-// an empty home: both instruction files, settings, every file base lists
-// and a skill from each lane.
+// an empty home: both instruction files, base's hooks, packs and output
+// style, and a skill from each set.
 func TestRepoCatalog(t *testing.T) {
 	root, err := filepath.Abs("../../config")
 	if err != nil {
@@ -301,22 +343,23 @@ func TestRepoCatalog(t *testing.T) {
 	for _, l := range p.Links {
 		links[l.Path] = true
 	}
-	want := []string{".claude/CLAUDE.md", ".codex/AGENTS.md", ".claude/skills/i-have-adhd", ".agents/skills/i-have-adhd"}
-	for _, skill := range []string{"build", "triage-prs", "optimize", "fix-bug"} {
+	want := []string{
+		".claude/CLAUDE.md", ".codex/AGENTS.md",
+		".claude/hooks/project-knowledge.sh", ".claude/hooks/dcg.sh",
+		".config/dcg/packs/kubectl-flag-bypass.yaml", ".claude/output-styles/dry.md",
+	}
+	for _, skill := range []string{"base-brief", "development-build", "triage-prs", "architecture-optimize", "quality-fix-bug", "product-envision", "productivity-i-have-adhd"} {
 		want = append(want, ".claude/skills/"+skill, ".agents/skills/"+skill)
-	}
-	if sets[0].Name != "base" {
-		t.Fatalf("first resolved set = %s, want base", sets[0].Name)
-	}
-	for _, f := range sets[0].Files {
-		want = append(want, f.Home)
 	}
 	for _, w := range want {
 		if !links[filepath.Join(home, w)] {
 			t.Errorf("no link for %s", w)
 		}
 	}
-	if len(p.Copies) != 1 || p.Copies[0].Path != filepath.Join(home, ".claude/settings.json") {
-		t.Errorf("copies = %+v, want .claude/settings.json", p.Copies)
+	if len(p.Copies) != 0 {
+		t.Errorf("copies = %+v, want none: sets no longer ship settings", p.Copies)
+	}
+	if len(p.Skipped) != 0 {
+		t.Errorf("skipped = %v, want none", p.Skipped)
 	}
 }
