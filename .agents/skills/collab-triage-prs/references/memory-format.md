@@ -1,6 +1,6 @@
 # Memory File Formats
 
-Reference for the two memory files /triage-prs reads and writes. Canonical schema — do not deviate from these formats.
+Reference for the two memory files /collab-triage-prs reads and writes. Canonical schema — do not deviate from these formats.
 
 ---
 
@@ -11,7 +11,7 @@ Written once (Phase 1.3) when the file is absent, or rewritten on `gh` 401. Form
 ```markdown
 ---
 name: github-handle
-description: Cached GitHub handle for /triage-prs self-vs-other classification.
+description: Cached GitHub handle for /collab-triage-prs self-vs-other classification.
 type: preference
 ---
 
@@ -26,7 +26,7 @@ Resolution priority (first match wins):
 
 `MEMORY.md` index entry (append once, do not duplicate):
 ```
-- [GitHub handle](github_handle.md) — cached login for /triage-prs self-vs-other classification
+- [GitHub handle](github_handle.md) — cached login for /collab-triage-prs self-vs-other classification
 ```
 
 ---
@@ -39,7 +39,7 @@ Written only by `skip` and `forget` sub-commands (render is read-only).
 ```markdown
 ---
 name: PR triage decisions
-description: Per-PR triage decisions from /triage-prs. Re-surfaces when head SHA changes.
+description: Per-PR triage decisions from /collab-triage-prs. Re-surfaces when head SHA changes.
 type: project
 ---
 
@@ -69,5 +69,5 @@ One block per PR. Decision honored while head SHA matches `Triaged at SHA`.
 
 `MEMORY.md` index entry (append once, do not duplicate):
 ```
-- [PR Triage Log](pr-triage.md) — per-PR skip/defer decisions for /triage-prs
+- [PR Triage Log](pr-triage.md) — per-PR skip/defer decisions for /collab-triage-prs
 ```

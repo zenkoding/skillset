@@ -1,0 +1,4 @@
+name = "collab"
+version = "1.0.0"
+description = "Collaborative repos: forge PR delivery (collab-publish) and PR triage (collab-triage-prs)"
+requires = ["base", "development"]

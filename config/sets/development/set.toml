@@ -1,4 +1,4 @@
 name = "development"
-version = "1.0.0"
-description = "Build loop skills: build, tdd, publish, review, address, test, codify"
+version = "2.0.0"
+description = "Local-first build loop skills: build, tdd, review, address, test, land, codify"
 requires = ["base"]

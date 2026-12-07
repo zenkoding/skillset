@@ -21,23 +21,25 @@ VISION.md    milestone brief     epic spec +                                   l
 
 ## Build loop (base and development sets)
 
-One ticket, from problem to merged PR.
+One ticket, from problem to landed work. The repo's `Delivery:` line (`local` or `pr`, written by `base-setup-repo`) picks the delivery steps; `local` is the default for solo and private repos.
 
 ```
-brief ──> grill ──> build ──> publish ──> review ──> address ──> (merge) ──> debrief
-plan      settled   tdd,      PR with     labelled   fixes,                  decisions,
-file +    decisions checks,   reviewer    findings   re-review               friction
-companion           fresh-    notes
+brief ──> grill ──> build ──> review ──> address ──> land ──> debrief      (delivery: local)
+plan      settled   tdd,      branch     fixes,      ff-only   decisions,
+file +    decisions checks,   mode       re-review   or        friction
+companion           fresh-               to merge    squash
                     reader
-                    review
+
+brief ──> grill ──> build ──> publish ──> PR review ──> address <pr> ──> merge ──> debrief   (delivery: pr)
 ```
 
 - `base-brief`: research, draft the plan as a file the user reads during the grill, grill and sign off; trivial work gets a short plan on the issue.
 - `base-grill`: settle open decisions one question at a time, with a recommendation each.
-- `development-build`: build one ticket test-first (`development-tdd`), have a fresh subagent review the branch (`review branch`), fix its findings (`address branch`), then open the PR.
-- `development-publish`: open the PR with What, Why, How to test and Reviewer notes; mark it ready once CI is green.
-- `development-review`: review a PR and post labelled findings (Crucial, Important, Suggestion, Question, Hint, Remark); in branch mode, review a branch and return the findings without posting.
-- `development-address`: fix what review found and what CI reports, refresh the PR body, hand back for re-review; in branch mode, fix a branch review's findings locally. Never merges.
+- `development-build`: build one ticket test-first (`development-tdd`), have a fresh subagent review the branch (`development-review branch`), fix its findings (`development-address branch`), then deliver by the repo's mode.
+- `development-review`: review a branch or PR; in branch mode no PR is needed and the review is saved to the project knowledge store with its `reviewed_head` and `verdict`; in PR mode it posts labelled findings (Crucial, Important, Suggestion, Question, Hint, Remark).
+- `development-address`: fix what review found and what CI reports; in branch mode, loop with the review until `verdict: merge` at HEAD; in PR mode, refresh the PR body and hand back for re-review. Never merges.
+- `development-land` (`delivery: local`): land a reviewed branch on the base branch with `--ff-only` or `--squash`, after checking the review's verdict and head. Never pushes unless asked.
+- `collab-publish` (`delivery: pr`, collab set): open the PR with What, Why, How to test and Reviewer notes; mark it ready once CI is green.
 - `development-test`: run the plan's How to test steps against a fresh build and post a verdict per step.
 - `base-debrief`: at the end, report decisions, lessons and friction, and file them.
 
@@ -45,9 +47,9 @@ companion           fresh-    notes
 
 - `development-codify`: turn a repeated mechanical mistake into a check.
 
-## Triage (triage set)
+## Collaboration (collab set)
 
-- `triage-prs`: which open PRs need attention, and the command for each.
+- `collab-triage-prs`: which open PRs need attention, and the command for each.
 
 ## Architecture lane (architecture set)
 

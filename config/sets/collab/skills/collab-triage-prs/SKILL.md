@@ -1,5 +1,5 @@
 ---
-name: triage-prs
+name: collab-triage-prs
 description: "Use when triaging open pull requests across recurring review sessions — deciding which PRs need attention, which to skip, which to land, or which already have a reviewer. Triggers on \"triage PRs\", \"what should I review\", \"check PR queue\", \"review queue\", \"which PRs need attention\"."
 argument-hint: "[owner/repo] | skip <num> \"<reason>\" | forget <num> | --include-mine | --include-others-drafts | --include-others-reviewed | --all"
 user-invocable: true
@@ -70,7 +70,7 @@ include_others_reviewed  = "--include-others-reviewed" in flags OR "--all" in fl
 ```bash
 GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
 if [ -z "$GIT_ROOT" ]; then
-  echo "Not in a git repo — /triage-prs needs a git repo to anchor its auto-memory. Either cd into a repo or pass owner/repo (and run from a repo for memory to persist)." >&2
+  echo "Not in a git repo — /collab-triage-prs needs a git repo to anchor its auto-memory. Either cd into a repo or pass owner/repo (and run from a repo for memory to persist)." >&2
   exit 1
 fi
 ENCODED=$(echo "$GIT_ROOT" | sed 's|/|-|g')
@@ -109,7 +109,7 @@ Read with the `Read` tool. If the file is absent, query the API and write it:
 ```bash
 HANDLE=$(gh api user --jq .login 2>/dev/null)
 if [ -z "$HANDLE" ]; then
-  echo "gh is not authenticated — run 'gh auth login' before /triage-prs." >&2
+  echo "gh is not authenticated — run 'gh auth login' before /collab-triage-prs." >&2
   exit 1
 fi
 ```
@@ -351,7 +351,7 @@ Users coming from the prior interactive version of this skill:
 
 1. **First invocation auto-creates `github_handle.md`** — no user action required. `gh api user --jq .login` runs once, writes the cache, and adds the `MEMORY.md` index entry.
 2. **Existing `pr-triage.md` blocks continue to apply.** The block schema is unchanged. PRs skipped at a remembered SHA stay hidden on first run of the new version. On the first run where a remembered PR's head SHA differs, the PR re-surfaces with a banner (instead of silently appearing).
-3. **Skip is now an explicit sub-command.** Where you previously chose `Skip` from a menu, you now run `/triage-prs skip <num> "<reason>"` as a separate invocation.
+3. **Skip is now an explicit sub-command.** Where you previously chose `Skip` from a menu, you now run `/collab-triage-prs skip <num> "<reason>"` as a separate invocation.
 4. **`/development-review` and `/development-address` are still the canonical follow-ups.** The dashboard prints the command verbatim under `Next:`; you copy and run it.
 
 ---

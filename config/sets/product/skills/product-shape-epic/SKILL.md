@@ -41,7 +41,7 @@ Each settled call that later work must respect is a **decision**. Give each one 
 - A change to a contract other code or people depend on (an API, a schema, an artifact format): an RFC, written with `product-create-rfc`.
 - A product call only this epic needs: the spec's **Rabbit holes**.
 
-Doc edits and RFCs land through a branch and a PR opened with `development-publish`. The spec links each one.
+Doc edits and RFCs land through a branch and a PR opened with `collab-publish` when installed. The spec links each one.
 
 Done when every decision from the grill has one home and each repo change is in an open PR.
 

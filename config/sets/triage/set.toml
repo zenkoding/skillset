@@ -1,4 +1,0 @@
-name = "triage"
-version = "1.0.0"
-description = "Triage open pull requests: triage-prs"
-requires = ["development"]
