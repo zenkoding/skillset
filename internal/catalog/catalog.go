@@ -43,7 +43,7 @@ const SharedDir = "shared"
 const Manifest = "set.toml"
 
 // Hosts are the hosts sets install for.
-var Hosts = []string{"claude", "codex"}
+var Hosts = []string{"claude", "codex", "pi"}
 
 // HookEvents are the hook events a set may use: Claude's names, which Codex
 // accepts unchanged.

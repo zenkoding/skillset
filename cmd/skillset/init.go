@@ -71,7 +71,7 @@ the sets they require are added at install time.`,
 			case saved != catalog.Source{}:
 				src = saved
 			}
-			c, err := opts.openSource(cmd, src)
+			c, _, err := opts.openSource(cmd, src)
 			if assumed && errors.Is(err, source.ErrRefNotFound) {
 				return fmt.Errorf("%w (no @ref given, so main was assumed: add @<branch>)", err)
 			}
@@ -175,28 +175,30 @@ func parseSource(arg string) (src catalog.Source, assumed bool, err error) {
 	return catalog.Source{Name: source.Name(url), URL: url, Ref: ref}, assumed, nil
 }
 
-// openSource loads the catalog in src. A git source is resolved and
-// fetched into the cache by commit, so a branch name with a slash works.
-func (o *options) openSource(cmd *cobra.Command, src catalog.Source) (*catalog.Catalog, error) {
+// openSource loads the catalog in src and returns the commit it is at (empty
+// for a local source). A git source is resolved and fetched into the cache by
+// commit, so a branch name with a slash works.
+func (o *options) openSource(cmd *cobra.Command, src catalog.Source) (*catalog.Catalog, string, error) {
 	if src.Path != "" {
 		cmd.Printf("source: %s\n", src.Path)
-		return catalog.Load(filepath.Join(src.Path, CatalogDir))
+		c, err := catalog.Load(filepath.Join(src.Path, CatalogDir))
+		return c, "", err
 	}
 	ctx := cmd.Context()
 	commit, err := source.Resolve(ctx, src.URL, src.Ref)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	dir, err := source.FetchCommit(ctx, src.URL, commit, filepath.Join(o.home, CacheDir))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	cmd.Printf("source: %s at %s (%s)\n", src.URL, src.Ref, short(commit))
 	c, err := catalog.Load(filepath.Join(dir, CatalogDir))
 	if err != nil {
-		return nil, fmt.Errorf("source %s at %s: %w", src.URL, src.Ref, err)
+		return nil, "", fmt.Errorf("source %s at %s: %w", src.URL, src.Ref, err)
 	}
-	return c, nil
+	return c, commit, nil
 }
 
 // pick shows the picker, starting from cur (or everything when cur is
