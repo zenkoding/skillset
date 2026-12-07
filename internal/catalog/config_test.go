@@ -185,9 +185,9 @@ func TestSelect(t *testing.T) {
 		sets  string
 		host  string
 	}{
-		{"defaults to everything", nil, nil, nil, "base,dcg,misc", "claude,codex"},
+		{"defaults to everything", nil, nil, nil, "base,dcg,misc", "claude,codex,pi"},
 		{"requires added", []string{"dcg"}, []string{"codex"}, nil, "base,dcg", "codex"},
-		{"local last with its requires", []string{"dcg"}, nil, local, "base,dcg,misc,local", "claude,codex"},
+		{"local last with its requires", []string{"dcg"}, nil, local, "base,dcg,misc,local", "claude,codex,pi"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

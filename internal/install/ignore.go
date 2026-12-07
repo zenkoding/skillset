@@ -108,3 +108,13 @@ func (ig *Ignore) apply() error {
 	}
 	return f.Close()
 }
+
+// EnsureGlobalIgnore adds GlobalIgnore to home's git global excludes file
+// unless it is already listed.
+func EnsureGlobalIgnore(home string) error {
+	ig, err := planIgnore(home)
+	if err != nil {
+		return err
+	}
+	return ig.apply()
+}

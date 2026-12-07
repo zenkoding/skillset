@@ -2,6 +2,7 @@
 // and ~/.agents.
 //
 //	skillset init      choose a source, hosts and sets
+//	skillset install   render the chosen sets for each host into HOME
 //	skillset plan      show what would change
 //	skillset apply     make the changes
 //	skillset update    move the pin to the newest release tag, then apply
@@ -27,6 +28,7 @@ import (
 
 	"github.com/zenkoding/skillset/internal/catalog"
 	"github.com/zenkoding/skillset/internal/install"
+	"github.com/zenkoding/skillset/internal/render"
 	"github.com/zenkoding/skillset/internal/source"
 )
 
@@ -98,6 +100,7 @@ func newRootCmd(in io.Reader, out io.Writer) *cobra.Command {
 	}
 
 	root.AddCommand(newInitCmd(opts, in))
+	root.AddCommand(newInstallCmd(opts, in))
 	root.AddCommand(&cobra.Command{
 		Use:   "plan",
 		Short: "Show what apply would change",
@@ -154,6 +157,31 @@ fetched fresh every time.`,
 			if opts.home == "" {
 				return errors.New("no home directory: set HOME or --home")
 			}
+			report := func(removed, kept []string) {
+				verb := "removed"
+				if dryRun {
+					verb = "would remove"
+				}
+				for _, p := range removed {
+					cmd.Printf("%s %s\n", verb, p)
+				}
+				for _, p := range kept {
+					cmd.Printf("kept %s (changed or not ours)\n", p)
+				}
+			}
+			_, lockErr := os.Stat(filepath.Join(opts.home, render.LockPath))
+			hasLock := lockErr == nil
+			if hasLock {
+				removed, kept, err := render.Uninstall(opts.home, dryRun)
+				if err != nil {
+					return err
+				}
+				report(removed, kept)
+				// Migrating users may still have legacy links to clean up.
+				if _, err := os.Stat(filepath.Join(opts.home, install.ManifestPath)); err != nil {
+					return nil
+				}
+			}
 			// Without --catalog, links point into the release cache. The
 			// local set's links are ours too.
 			root := filepath.Join(opts.home, CacheDir)
@@ -164,16 +192,7 @@ fetched fresh every time.`,
 			if err != nil {
 				return err
 			}
-			verb := "removed"
-			if dryRun {
-				verb = "would remove"
-			}
-			for _, p := range removed {
-				cmd.Printf("%s %s\n", verb, p)
-			}
-			for _, p := range kept {
-				cmd.Printf("kept %s (changed or not ours)\n", p)
-			}
+			report(removed, kept)
 			return nil
 		},
 	}
