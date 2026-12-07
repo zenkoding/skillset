@@ -11,8 +11,8 @@ import (
 func TestCommands(t *testing.T) {
 	root := t.TempDir()
 	for p, body := range map[string]string{
-		"sets/a/set.toml":  "name = \"a\"\nhosts = [\"claude\"]",
-		"sets/a/shared.md": "a\n",
+		"sets/a/set.toml":        "name = \"a\"\nversion = \"1.0.0\"",
+		"sets/a/instructions.md": "a\n",
 	} {
 		path := filepath.Join(root, p)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -30,7 +30,7 @@ func TestCommands(t *testing.T) {
 		error string // substring of the error; "" means success
 	}{
 		{"unknown set", []string{"plan", "--catalog", root, "--home", home, "--set", "nope"}, "", `unknown set "nope"`},
-		{"plan", []string{"plan", "--catalog", root, "--home", home}, "1 to render, 1 to link", ""},
+		{"plan", []string{"plan", "--catalog", root, "--home", home}, "2 to render, 2 to link", ""},
 		{"apply", []string{"apply", "--catalog", root, "--home", home}, "installed", ""},
 		{"plan after apply", []string{"plan", "--catalog", root, "--home", home, "--set", "a"}, "0 to render, 0 to link", ""},
 	}
@@ -74,17 +74,16 @@ func TestInitThenApply(t *testing.T) {
 	src, home := t.TempDir(), t.TempDir()
 	root := filepath.Join(src, "config") // a local source holds its catalog in config/
 	for p, body := range map[string]string{
-		"sets/base/set.toml":       "name = \"base\"\nhosts = [\"claude\", \"codex\"]",
-		"sets/base/shared.md":      "base\n",
-		"sets/dcg/set.toml":        "name = \"dcg\"\nhosts = [\"claude\", \"codex\"]\nrequires = [\"base\"]",
-		"sets/dcg/shared.md":       "dcg\n",
-		"sets/other/set.toml":      "name = \"other\"\nhosts = [\"claude\"]",
-		"sets/other/shared.md":     "other\n",
-		"sets/other/settings.json": "{}",
+		"sets/base/set.toml":         "name = \"base\"\nversion = \"1.0.0\"",
+		"sets/base/instructions.md":  "base\n",
+		"sets/dcg/set.toml":          "name = \"dcg\"\nversion = \"1.0.0\"\nrequires = [\"base\"]",
+		"sets/dcg/instructions.md":   "dcg\n",
+		"sets/other/set.toml":        "name = \"other\"\nversion = \"1.0.0\"",
+		"sets/other/instructions.md": "other\n",
 	} {
 		writeFile(t, filepath.Join(root, p), body)
 	}
-	writeFile(t, filepath.Join(home, ".config/skillset/local/shared.md"), "mine\n")
+	writeFile(t, filepath.Join(home, ".config/skillset/local/instructions.md"), "mine\n")
 
 	if _, err := run(t, "init", src, "--home", home); err == nil || !strings.Contains(err.Error(), "pass --host or --set") {
 		t.Fatalf("init without a terminal = %v", err)
@@ -109,7 +108,7 @@ func TestInitThenApply(t *testing.T) {
 	}{
 		{".claude/CLAUDE.md", "base\ndcg\nmine\n"},
 		{".codex/AGENTS.md", "base\ndcg\nmine\n"},
-		{".claude/settings.json", ""}, // only "other" has settings
+		{".claude/settings.json", ""}, // sets ship no settings
 	}
 	for _, tt := range tests {
 		data, err := os.ReadFile(filepath.Join(home, tt.path))
@@ -162,13 +161,13 @@ func writeFile(t *testing.T, path, body string) {
 
 func TestUninstall(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	writeFile(t, filepath.Join(root, "sets/a/set.toml"), "name = \"a\"\nhosts = [\"claude\"]")
-	writeFile(t, filepath.Join(root, "sets/a/shared.md"), "a\n")
-	writeFile(t, filepath.Join(root, "sets/a/skills/x/SKILL.md"), "---\nname: x\n---\nbody\n")
+	writeFile(t, filepath.Join(root, "sets/a/set.toml"), "name = \"a\"\nversion = \"1.0.0\"")
+	writeFile(t, filepath.Join(root, "sets/a/instructions.md"), "a\n")
+	writeFile(t, filepath.Join(root, "sets/a/skills/a-x/SKILL.md"), "---\nname: a-x\n---\nbody\n")
 	if _, err := run(t, "apply", "--catalog", root, "--home", home); err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{".claude/CLAUDE.md", ".claude/skills/x"}
+	paths := []string{".claude/CLAUDE.md", ".claude/skills/a-x"}
 	out, err := run(t, "uninstall", "--dry-run", "--catalog", root, "--home", home)
 	if err != nil {
 		t.Fatal(err)

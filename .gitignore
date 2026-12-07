@@ -46,13 +46,3 @@ docs/investigations
 # Rendered instruction files (skillset)
 /build/
 /config/build/
-
-# Shared references the installer copies into skills (source: config/shared)
-config/skills/**/work-sizing.md
-config/skills/**/planning-loop.md
-config/skills/**/plan-template.md
-config/skills/**/semantic-labels.md
-config/skills/**/e2e-stack.md
-config/skills/**/review-rules.md
-config/skills/**/review-criteria.md
-config/skills/**/autonomy.md

@@ -32,6 +32,6 @@ Without `--catalog`, the binary uses the pinned release instead of your checkout
 
 `apply` changes your real home directory: `~/.claude`, `~/.codex`, `~/.agents` and `~/.config/dcg`. Run `plan` first.
 
-Run `apply` again after you add a skill or change instructions or settings. Instructions are rendered at install time and `settings.json` is copied, so those edits don't appear until you do.
+Run `apply` again after you add a skill or change instructions. Instructions are rendered at install time, so those edits don't appear until you do.
 
-Run `make install` again after you change the Go code. `make help` lists every Makefile target. The README's Quick start covers the optional plugin and dcg installs.
+Run `make install` again after you change the Go code. `make help` lists every Makefile target. The README's Quick start covers the optional dcg install.

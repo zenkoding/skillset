@@ -1,7 +1,7 @@
 #!/bin/bash
 # SessionStart hook: print the current repo's private project knowledge store
 # path and catalog so they land in the session context
-# (config/instructions/shared.md, "Project knowledge").
+# (the base set's instructions.md, "Project knowledge").
 #
 #   ~/.local/share/agents/projects/<key>/README.md  outside the repo, one per main checkout
 #
@@ -44,7 +44,7 @@ print() { # label path
 	printf '\n## %s: %s\n\n' "$1" "$2"
 	head -n "$max" "$2"
 	n=$(wc -l <"$2")
-	[ "$n" -le "$max" ] || printf '\n[cut at %d of %d lines: trim it with the project-knowledge skill]\n' "$max" "$n"
+	[ "$n" -le "$max" ] || printf '\n[cut at %d of %d lines: trim it with the base-project-knowledge skill]\n' "$max" "$n"
 }
 
 echo "# Project knowledge"

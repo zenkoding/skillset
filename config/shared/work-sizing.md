@@ -27,7 +27,7 @@ A **defect** is a separate track: behaviour that differs from what the code or d
 
 A mistake is **codifiable** when a deterministic check (lint rule, type, test, CI step or codemod) could catch every instance from syntax or types, with low false positives and no judgment needed. A banned API, an import shape or a file in the wrong place is codifiable; a misleading name or a missing abstraction is not.
 
-Skills that find a codifiable mistake tag it as a **Codify candidate**, written `Codify: <the rule, one line>`, and build nothing. `retrospect` collects the candidates and runs `codify` when one recurs in two or more objectives, or after a single miss that was `Crucial`.
+Skills that find a codifiable mistake tag it as a **Codify candidate**, written `Codify: <the rule, one line>`, and build nothing. `product-retrospect` collects the candidates and runs `development-codify` when one recurs in two or more objectives, or after a single miss that was `Crucial`.
 
 ## Counted lines
 

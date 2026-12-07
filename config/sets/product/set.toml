@@ -1,7 +1,4 @@
 name = "product"
+version = "1.0.0"
 description = "Product loop skills: envision, scope-milestone, shape-epic, retrospect, RFCs and proofs of concept"
-hosts = ["claude", "codex"]
 requires = ["development"]
-
-shared = "../../instructions/product.md"
-skills = ["../../skills/product"]
