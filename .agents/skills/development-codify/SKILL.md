@@ -55,7 +55,7 @@ Done when the check runs from the repo's check command, exits 0, and every remai
 
 ## 6. Open the PR
 
-Commit and open one PR with `development-publish`:
+Commit on a branch and deliver it by the repo's delivery mode (`collab-publish` when installed opens the PR with `delivery: pr`; with `delivery: local`, review it with `development-review` and land it with `development-land`):
 
 - **What**: the rule, the bad fixture and the message it prints.
 - **Why**: the rule in one line and every instance that led here, linked (review comments, debriefs, investigation reports).

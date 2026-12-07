@@ -311,7 +311,7 @@ func TestRepoCatalog(t *testing.T) {
 	}{
 		{"base", true},
 		{"development", true},
-		{"triage", true},
+		{"collab", true},
 		{"architecture", true},
 		{"quality", true},
 		{"product", true},
@@ -348,7 +348,7 @@ func TestRepoCatalog(t *testing.T) {
 		".claude/hooks/project-knowledge.sh", ".claude/hooks/dcg.sh",
 		".config/dcg/packs/kubectl-flag-bypass.yaml", ".claude/output-styles/dry.md",
 	}
-	for _, skill := range []string{"base-brief", "development-build", "triage-prs", "architecture-optimize", "quality-fix-bug", "product-envision", "productivity-i-have-adhd"} {
+	for _, skill := range []string{"base-brief", "development-build", "collab-triage-prs", "architecture-optimize", "quality-fix-bug", "product-envision", "productivity-i-have-adhd"} {
 		want = append(want, ".claude/skills/"+skill, ".agents/skills/"+skill)
 	}
 	for _, w := range want {

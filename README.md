@@ -1,6 +1,6 @@
 # skillset
 
-Build your own agent setup for supported agents from composable **sets**: instructions, skills, hooks and dcg packs. Runtime state and credentials stay local.
+Build your own agent setup for supported agents (Claude Code, Codex and pi) from composable **sets**: instructions, skills, hooks and dcg packs. Built for solo developers on local machines first, with team and forge collaboration as an opt-in layer (see [VISION.md](VISION.md)). Runtime state and credentials stay local.
 
 ## Quick start
 
@@ -31,7 +31,7 @@ curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/destructive_comm
 ~/.config/skillset/lock.toml    (pinned tag)  ──┼─> fetch this repo @tag -> ~/.cache/skillset/<tag>/
                                                 │
 chosen sets in dependency order + ~/.config/skillset/local/ (always last)
-  ├─ instructions: instructions.md + instructions.<host>.md -> ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md
+  ├─ instructions: instructions.md + instructions.<host>.md -> ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, and pi's instructions file
   └─ skills, hook scripts, dcg packs, output styles: symlinks into the cached catalog
 ```
 
@@ -86,7 +86,7 @@ Requires point one way:
 
 ```
 base  <-  development  <-  product
-  ^                    <-  triage
+  ^                    <-  collab
   |                    <-  architecture
   |                    <-  quality
   └── productivity
@@ -95,8 +95,8 @@ base  <-  development  <-  product
 | Set | Holds |
 | --- | --- |
 | `base` | shared, Claude and Codex instructions; the project knowledge and dcg hooks; dcg packs and pack list; the Dry output style; skills `base-brief`, `base-grill`, `base-debrief`, `base-research`, `base-project-knowledge`, `base-setup-repo`, `base-guide` |
-| `development` | when-to-use instructions for its skills; the build loop: `development-build`, `development-tdd`, `development-publish`, `development-review`, `development-test`, `development-address`, `development-codify` |
-| `triage` | `triage-prs` |
+| `development` | when-to-use instructions for its skills; the build loop: `development-build`, `development-tdd`, `development-review`, `development-test`, `development-address`, `development-land`, `development-codify` |
+| `collab` | forge PR delivery and PR triage for collaborative repos (requires `base` and `development`): `collab-publish`, `collab-triage-prs` |
 | `architecture` | when-to-use instructions for its skills; `architecture-optimize` |
 | `quality` | when-to-use instructions for its skills; `quality-fix-bug` |
 | `product` | when-to-use instructions for its skills; `product-envision`, `product-scope-milestone`, `product-shape-epic`, `product-retrospect`, `product-build-poc`, `product-create-rfc`, `product-update-rfc` |

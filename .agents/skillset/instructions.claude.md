@@ -110,19 +110,26 @@ Skill descriptions say what each skill does; this says when to reach for one on 
 - Plugins are user-managed. If a workflow needs a plugin skill that isn't installed, name the missing dependency before starting that work.
 ## Development skills
 
-The build loop runs `base-brief`, `base-grill`, `development-build`, `development-publish`, `development-review`, `development-address`, `development-test` and `base-debrief`, one ticket at a time. Reach for these on your own:
+The local-first loop runs `base-brief`, `base-grill`, `development-build`, `development-tdd`, `development-review`, `development-address`, `development-test`, `development-land` and `base-debrief` on Git branches and worktrees, with no forge PR as a gate, one ticket at a time. Repos that deliver through pull requests (`delivery: pr`) add `collab-publish` when installed. Reach for these on your own:
 
 - I sign off a plan in `base-brief`: run `development-build` on its ticket, unattended.
 - Writing code for a feature or a fix: work test-first with `development-tdd`.
-- I ask to open or update a PR: run `development-publish`.
-- I ask to review a PR: run `development-review`.
-- A PR has review findings, failing CI or a conflict with its base: run `development-address`.
+- I ask to review a branch or a PR: run `development-review` (`branch` mode needs no PR).
+- A branch or PR has review findings, failing CI or a conflict with its base: run `development-address`.
+- A branch is reviewed with `verdict: merge` at its head and the repo delivers locally: run `development-land`.
+- I ask to open or update a PR: run `collab-publish` when installed.
 - The same mechanical mistake shows up twice: offer `development-codify`.
 ## Architecture skills
 
 The architecture lane covers performance work. Reach for these on your own:
 
 - I ask to make something faster or cheaper with proof: run `architecture-optimize`.
+## Collab skills
+
+Use these when a repo delivers through forge pull requests (`delivery: pr`):
+
+- I ask to open or update a PR: run `collab-publish`.
+- I ask which open PRs need attention: run `collab-triage-prs`.
 ## Product skills
 
 The product loop runs `product-envision`, `product-scope-milestone`, `product-shape-epic`, the build loop per feature, then `product-retrospect`. Reach for these on your own:
