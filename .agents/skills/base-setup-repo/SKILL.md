@@ -31,6 +31,7 @@ Ask, one question at a time with your recommendation from step 1 first (grill's 
 
 - **Tracker**: GitHub Issues, Linear or Beads; anything else starts from the blank template.
 - **Docs store**: repo Markdown, Notion or Google Docs; anything else starts from the blank template.
+- **Delivery**: `local` (default for solo and private repos: a reviewed branch lands straight on the default branch, no forge PR) or `pr` (collaborative and public repos: the branch goes through a forge pull request). Also the merge strategy for `local`: `--ff-only` (default) or `--squash` (one commit per task). Recommend `local` unless the repo has other contributors or required CI on PRs.
 - Facts the templates leave as `<...>` that step 1 couldn't settle: the Linear team and project, the Notion database, the Drive folder, who triages.
 
 ## 3. Draft the docs
@@ -71,7 +72,7 @@ When step 1 found agent-only adapters, or agent-only content in `docs/contributi
 
 ## 5. Check the merge settings
 
-Git is the decision log: a squash merge must use the PR title and body as the commit message. On GitHub:
+With `delivery: local`, skip the forge check: say that review and landing happen on the local branch, and that `CONTRIBUTING.md` and `AGENTS.md` record it. With `delivery: pr`, Git is the decision log: a squash merge must use the PR title and body as the commit message. On GitHub:
 
 ```sh
 gh api repos/<owner>/<repo> --jq '{allow_squash_merge, squash_merge_commit_title, squash_merge_commit_message}'
@@ -81,7 +82,7 @@ Warn when squash merges are off, or the title isn't `PR_TITLE` or the message is
 
 ## 6. Write
 
-Show the user each file (new text, or a diff for an edit) and write only what they confirm. Write on a branch and open one PR with `development-publish` when installed, its **Why** saying which older setup it replaced.
+Show the user each file (new text, or a diff for an edit) and write only what they confirm. Write on a branch and with `delivery: pr` open one PR with `collab-publish` when installed (with `delivery: local`, review the branch with `development-review` when installed and land it with `development-land` when installed), its **Why** or commit message saying which older setup it replaced.
 
 Done when every confirmed file is written, the replaced adapters are gone, nothing in the repo still points at them, and the merge settings were checked or reported.
 

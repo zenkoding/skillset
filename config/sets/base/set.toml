@@ -1,7 +1,7 @@
 # The core every other set builds on: shared instructions, the project
 # knowledge and dcg hooks, the planning skills and the Dry output style.
 name = "base"
-version = "1.0.0"
+version = "1.1.0"
 description = "Shared instructions, the project knowledge and dcg hooks, dcg packs and the planning skills"
 
 # Print the repo's private project knowledge store at session start.

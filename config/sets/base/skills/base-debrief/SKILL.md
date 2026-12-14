@@ -40,7 +40,7 @@ Post this in chat. Each section gets 1 to 3 bullets; drop empty sections.
 - <for friction seen before: the concrete change to a skill, instruction or doc>. Awaiting your OK.
 ```
 
-- Decisions always read "chose X over Y because Z", self-contained, with no private note paths: the PR's reviewer notes (`development-publish` when installed) quote them verbatim.
+- Decisions always read "chose X over Y because Z", self-contained, with no private note paths: the PR's reviewer notes (`collab-publish` when installed) quote them verbatim.
 - Every `path:line` in Worth understanding exists at the final commit; check it before posting.
 - Friction that spans several objectives is a retro's job (`product-retrospect` when installed): say so in the debrief instead of proposing a one-off fix.
 - When the objective finished the last open feature of an epic or milestone, offer a retro for it (`product-retrospect` when installed).

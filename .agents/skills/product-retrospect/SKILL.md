@@ -43,7 +43,7 @@ For each lesson give: the target path, the exact change (a diff or the new text)
 
 ## 5. Land them
 
-- **With a person**: show the list, process and product apart, and ask which to apply. Apply the process edits on one branch and open one PR with `development-publish`. Product lessons go where the product lane keeps them: a vision change through `product-envision`, input for the next milestone into its brief through `product-scope-milestone`, new work as Backlog issues in the tracker. Edits to `VISION.md`, the glossary (`CONTEXT.md`) or a project-wide rule in `CONTRIBUTING.md` or `docs/contributing/` are listed under **Reviewer notes** so the reviewer approves each one.
+- **With a person**: show the list, process and product apart, and ask which to apply. Apply the process edits on one branch and deliver it as the repo's delivery mode says (`collab-publish` when installed opens the PR; locally, review with `development-review` and land with `development-land`). Product lessons go where the product lane keeps them: a vision change through `product-envision`, input for the next milestone into its brief through `product-scope-milestone`, new work as Backlog issues in the tracker. Edits to `VISION.md`, the glossary (`CONTEXT.md`) or a project-wide rule in `CONTRIBUTING.md` or `docs/contributing/` are listed under **Reviewer notes** so the reviewer approves each one.
 - **Routine run**: open no PR. Post the list as a comment on the epic or tracker issue in scope, or as the run's final message, with the unreachable sources named.
 
 Done when every lesson is in the PR, handed to the product lane, declined by the user, or posted.

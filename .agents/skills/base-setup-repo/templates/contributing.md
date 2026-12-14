@@ -20,6 +20,7 @@
 
 ## Making a change
 
-- Branch from `<default branch>`; one PR per change.
-- PRs merge by squash. The PR title and body become the commit message, so the body's **Why** records any decision the change makes: "Chose X over Y because Z".
+- **Delivery**: `<local | pr>`. <`local` (solo and private repos): work on a branch or worktree, review it locally, and land it on `<default branch>` with `<--ff-only | --squash>`; no forge PR is required. `pr` (collaborative repos): open a PR from the branch and merge it through the forge.>
+- Branch from `<default branch>`; one change per branch.
+- <With `pr`: PRs merge by squash.> <With `local` and `--squash`: a branch lands as one commit.> The PR title and body become the commit message, so the body's **Why** records any decision the change makes: "Chose X over Y because Z".
 - <commit or PR conventions the repo already uses>
