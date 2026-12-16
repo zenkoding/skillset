@@ -75,6 +75,8 @@ func TestLatestTag(t *testing.T) {
 		{name: "single", tags: []string{"v0.1.0"}, want: "v0.1.0"},
 		{name: "numeric not lexical", tags: []string{"v1.9.0", "v1.10.0", "v1.2.3"}, want: "v1.10.0"},
 		{name: "major wins", tags: []string{"v1.99.99", "v2.0.0"}, want: "v2.0.0"},
+		{name: "large numbers do not overflow", tags: []string{"v99999999999999999999.0.0", "v100000000000000000000.0.0"}, want: "v100000000000000000000.0.0"},
+		{name: "skips leading zeroes", tags: []string{"v1.0.0", "v02.0.0", "v2.01.0", "v2.0.01"}, want: "v1.0.0"},
 		{name: "skips pre-release and build", tags: []string{"v1.0.0", "v2.0.0-rc.1", "v1.1.0+build"}, want: "v1.0.0"},
 		{name: "skips non-semver", tags: []string{"v1.0.0", "latest", "1.5.0", "v1.5", "release-2"}, want: "v1.0.0"},
 		{name: "no tags", tags: nil, wantErr: true},

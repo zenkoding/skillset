@@ -71,7 +71,7 @@ the sets they require are added at install time.`,
 			case saved != catalog.Source{}:
 				src = saved
 			}
-			c, _, err := opts.openSource(cmd, src)
+			c, _, err := opts.openSource(cmd, src, sourceRevision{})
 			if assumed && errors.Is(err, source.ErrRefNotFound) {
 				return fmt.Errorf("%w (no @ref given, so main was assumed: add @<branch>)", err)
 			}
@@ -118,11 +118,14 @@ the sets they require are added at install time.`,
 			case !isTerminal(in):
 				return errors.New("no terminal for the picker: pass --host or --set")
 			default:
-				picked, err := pick(c, cfg, in, cmd.OutOrStdout())
-				if err != nil {
+				// Use one form so init keeps its two-page hosts/sets picker.
+				form := huh.NewForm(
+					huh.NewGroup(pickHosts(&cfg.Hosts)),
+					huh.NewGroup(setPicker(c, &cfg.Sets)),
+				).WithInput(in).WithOutput(cmd.OutOrStdout())
+				if err := form.Run(); err != nil {
 					return err
 				}
-				cfg.Hosts, cfg.Sets = picked.Hosts, picked.Sets
 			}
 			for _, h := range cfg.Hosts {
 				if !contains(catalog.Hosts, h) {
@@ -175,22 +178,34 @@ func parseSource(arg string) (src catalog.Source, assumed bool, err error) {
 	return catalog.Source{Name: source.Name(url), URL: url, Ref: ref}, assumed, nil
 }
 
+type sourceRevision struct {
+	commit string // empty means resolve the configured ref
+	locked bool   // when commit came from an install lock
+}
+
 // openSource loads the catalog in src and returns the commit it is at (empty
-// for a local source). A git source is resolved and fetched into the cache by
-// commit, so a branch name with a slash works.
-func (o *options) openSource(cmd *cobra.Command, src catalog.Source) (*catalog.Catalog, string, error) {
+// for a local source). A git source is fetched by commit; an empty commit
+// means resolve the configured ref first.
+func (o *options) openSource(cmd *cobra.Command, src catalog.Source, revision sourceRevision) (*catalog.Catalog, string, error) {
 	if src.Path != "" {
 		cmd.Printf("source: %s\n", src.Path)
 		c, err := catalog.Load(filepath.Join(src.Path, CatalogDir))
 		return c, "", err
 	}
 	ctx := cmd.Context()
-	commit, err := source.Resolve(ctx, src.URL, src.Ref)
-	if err != nil {
-		return nil, "", err
+	commit := revision.commit
+	if commit == "" {
+		var err error
+		commit, _, err = source.Resolve(ctx, src.URL, src.Ref)
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	dir, err := source.FetchCommit(ctx, src.URL, commit, filepath.Join(o.home, CacheDir))
 	if err != nil {
+		if revision.locked {
+			err = fmt.Errorf("locked commit %s is no longer fetchable; run skillset upgrade: %w", commit, err)
+		}
 		return nil, "", err
 	}
 	cmd.Printf("source: %s at %s (%s)\n", src.URL, src.Ref, short(commit))
@@ -201,22 +216,32 @@ func (o *options) openSource(cmd *cobra.Command, src catalog.Source) (*catalog.C
 	return c, commit, nil
 }
 
-// pick shows the picker, starting from cur (or everything when cur is
-// empty). Sets show what they require; init adds those after the picker.
-func pick(c *catalog.Catalog, cur catalog.Config, in io.Reader, out io.Writer) (catalog.Config, error) {
-	if len(cur.Hosts) == 0 {
-		cur.Hosts = catalog.Hosts
+func pickHosts(cur *[]string) *huh.MultiSelect[string] {
+	if len(*cur) == 0 {
+		*cur = catalog.Hosts
 	}
-	if len(cur.Sets) == 0 {
-		cur.Sets = c.Names()
-	}
-	// huh ticks the options already in the bound values.
-	cfg := catalog.Config{Hosts: append([]string(nil), cur.Hosts...), Sets: append([]string(nil), cur.Sets...)}
-	var hostOpts []huh.Option[string]
+	var opts []huh.Option[string]
 	for _, h := range catalog.Hosts {
-		hostOpts = append(hostOpts, huh.NewOption(h, h).Selected(contains(cur.Hosts, h)))
+		opts = append(opts, huh.NewOption(h, h).Selected(contains(*cur, h)))
 	}
-	var setOpts []huh.Option[string]
+	return huh.NewMultiSelect[string]().Title("Hosts").Description("Which agents do you run?").
+		Options(opts...).Validate(nonEmpty("host")).Value(cur)
+}
+
+func pickSets(c *catalog.Catalog, cur []string, in io.Reader, out io.Writer) ([]string, error) {
+	picked := append([]string(nil), cur...)
+	form := huh.NewForm(huh.NewGroup(setPicker(c, &picked))).WithInput(in).WithOutput(out)
+	if err := form.Run(); err != nil {
+		return nil, err
+	}
+	return picked, nil
+}
+
+func setPicker(c *catalog.Catalog, cur *[]string) *huh.MultiSelect[string] {
+	if len(*cur) == 0 {
+		*cur = c.Names()
+	}
+	var opts []huh.Option[string]
 	for _, n := range c.Names() {
 		s := c.Sets[n]
 		label := n
@@ -226,28 +251,19 @@ func pick(c *catalog.Catalog, cur catalog.Config, in io.Reader, out io.Writer) (
 		if len(s.Requires) > 0 {
 			label += " (requires " + strings.Join(s.Requires, ", ") + ")"
 		}
-		setOpts = append(setOpts, huh.NewOption(label, n).Selected(contains(cur.Sets, n)))
+		opts = append(opts, huh.NewOption(label, n).Selected(contains(*cur, n)))
 	}
-	nonEmpty := func(what string) func([]string) error {
-		return func(v []string) error {
-			if len(v) == 0 {
-				return fmt.Errorf("pick at least one %s", what)
-			}
-			return nil
+	return huh.NewMultiSelect[string]().Title("Sets").Description("Required sets are added for you.").
+		Options(opts...).Validate(nonEmpty("set")).Value(cur)
+}
+
+func nonEmpty(what string) func([]string) error {
+	return func(v []string) error {
+		if len(v) == 0 {
+			return fmt.Errorf("pick at least one %s", what)
 		}
+		return nil
 	}
-	form := huh.NewForm(
-		huh.NewGroup(huh.NewMultiSelect[string]().
-			Title("Hosts").Description("Which agents do you run?").
-			Options(hostOpts...).Validate(nonEmpty("host")).Value(&cfg.Hosts)),
-		huh.NewGroup(huh.NewMultiSelect[string]().
-			Title("Sets").Description("Required sets are added for you.").
-			Options(setOpts...).Validate(nonEmpty("set")).Value(&cfg.Sets)),
-	).WithInput(in).WithOutput(out)
-	if err := form.Run(); err != nil {
-		return cfg, err
-	}
-	return cfg, nil
 }
 
 func contains(list []string, v string) bool {

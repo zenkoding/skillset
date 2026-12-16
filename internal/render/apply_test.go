@@ -56,7 +56,7 @@ func doInstall(t *testing.T, home string, c *catalog.Catalog, sets, hosts []stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec, err := Render(home, "src", "abc123", sel)
+	spec, err := Render(home, catalog.Source{Name: "src", URL: "https://example.com/sets", Ref: "main"}, "abc123", sel)
 	if err != nil {
 		t.Fatal(err)
 	}

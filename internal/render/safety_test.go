@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/zenkoding/skillset/internal/catalog"
 )
 
 func symlink(t *testing.T, target, link string) {
@@ -67,7 +69,7 @@ func TestPartialApplyPersistsLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec, err := Render(home, "src", "abc123", sel)
+	spec, err := Render(home, catalog.Source{Name: "src", URL: "https://example.com/sets", Ref: "main"}, "abc123", sel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +189,7 @@ func TestHasChangesFalseOnNoop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		spec, err := Render(home, "src", "abc123", sel)
+		spec, err := Render(home, catalog.Source{Name: "src", URL: "https://example.com/sets", Ref: "main"}, "abc123", sel)
 		if err != nil {
 			t.Fatal(err)
 		}

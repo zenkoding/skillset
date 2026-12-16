@@ -3,6 +3,7 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -26,18 +26,18 @@ func LatestTag(ctx context.Context, url string) (string, error) {
 	}
 
 	var best string
-	var bestVer [3]int
+	var bestVer Semver
 	for _, line := range strings.Split(out, "\n") {
 		_, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
 		if !ok {
 			continue
 		}
 		tag := strings.TrimPrefix(ref, "refs/tags/")
-		ver, ok := parseSemver(tag)
+		ver, ok := ParseSemver(tag)
 		if !ok {
 			continue
 		}
-		if best == "" || less(bestVer, ver) {
+		if best == "" || bestVer.Compare(ver) < 0 {
 			best, bestVer = tag, ver
 		}
 	}
@@ -147,27 +147,28 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-func parseSemver(tag string) ([3]int, bool) {
-	m := semverTag.FindStringSubmatch(tag)
-	if m == nil {
-		return [3]int{}, false
-	}
-	var v [3]int
-	for i := range v {
-		n, err := strconv.Atoi(m[i+1])
-		if err != nil {
-			return [3]int{}, false
-		}
-		v[i] = n
-	}
-	return v, true
+// Semver is the numeric portion of a strict vX.Y.Z release tag. Keep the
+// components as decimal strings so large version numbers do not overflow.
+type Semver struct {
+	parts [3]string
 }
 
-func less(a, b [3]int) bool {
-	for i := range a {
-		if a[i] != b[i] {
-			return a[i] < b[i]
+// ParseSemver parses a release tag, excluding pre-release and build suffixes.
+func ParseSemver(tag string) (Semver, bool) {
+	m := semverTag.FindStringSubmatch(tag)
+	if m == nil {
+		return Semver{}, false
+	}
+	return Semver{parts: [3]string{m[1], m[2], m[3]}}, true
+}
+
+// Compare returns -1, 0, or 1 as v is less than, equal to, or greater than other.
+func (v Semver) Compare(other Semver) int {
+	for i, a := range v.parts {
+		b := other.parts[i]
+		if order := cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b)); order != 0 {
+			return order
 		}
 	}
-	return false
+	return 0
 }

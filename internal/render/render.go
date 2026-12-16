@@ -67,11 +67,10 @@ type Spec struct {
 	Notes   []string
 }
 
-// Render computes what installing sel from source srcName at commit places
-// under home.
-func Render(home, srcName, commit string, sel catalog.Selection) (*Spec, error) {
+// Render computes what installing sel from src at commit places under home.
+func Render(home string, src catalog.Source, commit string, sel catalog.Selection) (*Spec, error) {
 	sp := &Spec{
-		Sources: map[string]SourceLock{srcName: {Commit: commit}},
+		Sources: map[string]SourceLock{src.Name: {URL: src.URL, Ref: src.Ref, Commit: commit}},
 		Sets:    map[string]*SetSpec{},
 	}
 	if len(sel.Sets) == 0 {
