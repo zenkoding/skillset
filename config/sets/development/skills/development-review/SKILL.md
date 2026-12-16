@@ -1,6 +1,6 @@
 ---
 name: development-review
-description: Review a GitHub pull request for product fit, rationale, approach, security and bugs, show the summary, and post it to the PR as one GitHub review once confirmed. Use when asked to review a PR, or from a PR review routine (/development-review --sweep post reviews every PR waiting for one). Branch mode (/development-review branch <base> [ticket]) is the local-first review: it reviews committed work with no PR needed, saves the review to the project knowledge store and returns it without posting; build runs it in a fresh subagent. Not for uncommitted changes.
+description: "Review a GitHub pull request for product fit, rationale, approach, security and bugs, show the summary, and post it to the PR as one GitHub review once confirmed. Use when asked to review a PR, or from a PR review routine (/development-review --sweep post reviews every PR waiting for one). Branch mode (/development-review branch <base> [ticket]) is the local-first review: it reviews committed work with no PR needed, saves the review to the project knowledge store and returns it without posting; build runs it in a fresh subagent. Not for uncommitted changes."
 compatibility: Requires Git and a readable checkout; authenticated gh for pull requests. Parallel subagents are optional.
 ---
 
