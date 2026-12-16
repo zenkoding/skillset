@@ -23,6 +23,8 @@ Read, without asking:
 - the tracker in use: the git remote host, a `.beads/` directory, tracker identifiers in branch names and commit messages;
 - `.github/ISSUE_TEMPLATE/` and the repo's labels (`gh label list` on GitHub).
 
+Look for a standalone `<!-- skillset:setup:start -->` line in `AGENTS.md` and `CLAUDE.md`, even in a fresh repo. Check whether each start has a matching standalone `<!-- skillset:setup:end -->` line.
+
 Done when you can say, per target file, whether it exists, what an older setup already says for it, and what you inferred.
 
 ## 2. Pick the backends
@@ -82,7 +84,9 @@ Warn when squash merges are off, or the title isn't `PR_TITLE` or the message is
 
 ## 6. Write
 
-Show the user each file (new text, or a diff for an edit) and write only what they confirm. Write on a branch and with `delivery: pr` open one PR with `collab-publish` when installed (with `delivery: local`, review the branch with `development-review` when installed and land it with `development-land` when installed), its **Why** or commit message saying which older setup it replaced.
+For a full setup, whether fresh or a migration, prepare to remove any first-time setup block from `AGENTS.md` and `CLAUDE.md` (once if they refer to the same file). Remove only the lines from the standalone `<!-- skillset:setup:start -->` marker through its matching standalone `<!-- skillset:setup:end -->` marker, inclusive. Ignore inline mentions. If a start marker has no matching end marker, report it to the user and leave the block in place. Never truncate the file.
+
+Show the user each file (new text, or a diff for an edit), including any setup-block removal, and write only what they confirm. Write on a branch and with `delivery: pr` open one PR with `collab-publish` when installed (with `delivery: local`, review the branch with `development-review` when installed and land it with `development-land` when installed), its **Why** or commit message saying which older setup it replaced.
 
 Done when every confirmed file is written, the replaced adapters are gone, nothing in the repo still points at them, and the merge settings were checked or reported.
 

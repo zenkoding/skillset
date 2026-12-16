@@ -4,6 +4,8 @@
 //	skillset init      choose a source, hosts and sets
 //	skillset install   render the chosen sets for each host into HOME
 //	skillset upgrade   refresh the configured source and install its sets
+//	skillset doctor    check config and installation for issues
+//	skillset setup     add a first-time repository setup block
 //	skillset plan      show what would change
 //	skillset apply     make the changes
 //	skillset update    move the pin to the newest release tag, then apply
@@ -46,9 +48,18 @@ const CacheDir = ".cache/skillset"
 // LockPath is the pinned ref, relative to HOME.
 const LockPath = catalog.ConfigDir + "/lock.toml"
 
+// silentError signals command failure after it has already been reported.
+type silentError struct{ err error }
+
+func (e silentError) Error() string { return e.err.Error() }
+func (e silentError) Unwrap() error { return e.err }
+
 func main() {
 	if err := newRootCmd(os.Stdin, os.Stdout).Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		var silent silentError
+		if !errors.As(err, &silent) {
+			fmt.Fprintln(os.Stderr, "error:", err)
+		}
 		os.Exit(1)
 	}
 }
@@ -111,6 +122,8 @@ func newRootCmdWithOptions(in io.Reader, out io.Writer, opts *options) *cobra.Co
 	root.AddCommand(newInitCmd(opts, in))
 	root.AddCommand(newInstallCmd(opts, in))
 	root.AddCommand(newUpgradeCmd(opts, in))
+	root.AddCommand(newSetupCmd(opts))
+	root.AddCommand(newDoctorCmd(opts))
 	root.AddCommand(&cobra.Command{
 		Use:   "plan",
 		Short: "Show what apply would change",
