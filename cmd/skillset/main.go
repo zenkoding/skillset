@@ -3,6 +3,7 @@
 //
 //	skillset init      choose a source, hosts and sets
 //	skillset install   render the chosen sets for each host into HOME
+//	skillset upgrade   refresh the configured source and install its sets
 //	skillset plan      show what would change
 //	skillset apply     make the changes
 //	skillset update    move the pin to the newest release tag, then apply
@@ -24,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/zenkoding/skillset/internal/catalog"
@@ -56,10 +58,17 @@ type options struct {
 	url     string
 	home    string
 	sets    []string
+
+	isTTY    func(io.Reader) bool
+	pickSets func(*catalog.Catalog, []string, io.Reader, io.Writer) ([]string, error)
+	confirm  func(string, io.Reader, io.Writer) (bool, error)
 }
 
 func newRootCmd(in io.Reader, out io.Writer) *cobra.Command {
-	opts := &options{}
+	return newRootCmdWithOptions(in, out, &options{isTTY: isTerminal, pickSets: pickSets, confirm: confirm})
+}
+
+func newRootCmdWithOptions(in io.Reader, out io.Writer, opts *options) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "skillset",
 		Short:         "Install agent instructions, skills and settings from composable sets",
@@ -101,6 +110,7 @@ func newRootCmd(in io.Reader, out io.Writer) *cobra.Command {
 
 	root.AddCommand(newInitCmd(opts, in))
 	root.AddCommand(newInstallCmd(opts, in))
+	root.AddCommand(newUpgradeCmd(opts, in))
 	root.AddCommand(&cobra.Command{
 		Use:   "plan",
 		Short: "Show what apply would change",
@@ -323,9 +333,5 @@ func short(commit string) string {
 
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return ok && term.IsTerminal(f.Fd())
 }

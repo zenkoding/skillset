@@ -13,8 +13,8 @@ const GitHub = "https://github.com/"
 
 var (
 	shorthand = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$`)
-	fullSHA   = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	shortSHA  = regexp.MustCompile(`^[0-9a-f]{4,39}$`)
+	fullSHA   = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
+	shortSHA  = regexp.MustCompile(`^[0-9a-fA-F]{4,39}$`)
 )
 
 // ErrRefNotFound is returned, wrapped, when a ref names no branch or tag.
@@ -96,20 +96,28 @@ func validRef(ref string) error {
 	return nil
 }
 
-// Resolve returns the commit ref points at in url: a branch head, a tag's
-// commit, or a full commit hash as given. A name that is both a branch and
-// a tag is an error.
-func Resolve(ctx context.Context, url, ref string) (string, error) {
+// RefKind describes how a git ref resolved.
+type RefKind int
+
+const (
+	KindCommit RefKind = iota + 1
+	KindBranch
+	KindTag
+)
+
+// Resolve returns the commit and kind of ref in url. A full commit hash
+// needs no remote lookup. A name that is both a branch and a tag is an error.
+func Resolve(ctx context.Context, url, ref string) (string, RefKind, error) {
 	if err := validRef(ref); err != nil {
-		return "", err
+		return "", 0, err
 	}
-	if fullSHA.MatchString(ref) {
-		return ref, nil
+	if commit := CommitRef(ref); commit != "" {
+		return commit, KindCommit, nil
 	}
 	head, tag := "refs/heads/"+ref, "refs/tags/"+ref
 	out, err := git(ctx, "", "ls-remote", "--", url, head, tag, tag+"^{}")
 	if err != nil {
-		return "", fmt.Errorf("resolve %s at %s: %w", url, ref, err)
+		return "", 0, fmt.Errorf("resolve %s at %s: %w", url, ref, err)
 	}
 	found := map[string]string{}
 	for _, line := range strings.Split(out, "\n") {
@@ -124,24 +132,35 @@ func Resolve(ctx context.Context, url, ref string) (string, error) {
 	}
 	switch {
 	case isBranch && isTag:
-		return "", fmt.Errorf("ref %q in %s is both a branch and a tag: give the commit hash", ref, url)
+		return "", 0, fmt.Errorf("ref %q in %s is both a branch and a tag: give the commit hash", ref, url)
 	case isBranch:
-		return branch, nil
+		return branch, KindBranch, nil
 	case isTag:
-		return tagCommit, nil
+		return tagCommit, KindTag, nil
 	case shortSHA.MatchString(ref):
-		return "", fmt.Errorf("ref %q %w in %s: give a commit as its full commit hash", ref, ErrRefNotFound, url)
+		return "", 0, fmt.Errorf("ref %q %w in %s: give a commit as its full commit hash", ref, ErrRefNotFound, url)
 	}
-	return "", fmt.Errorf("ref %q %w in %s", ref, ErrRefNotFound, url)
+	return "", 0, fmt.Errorf("ref %q %w in %s", ref, ErrRefNotFound, url)
+}
+
+// CommitRef returns ref normalized to lowercase if it is a full commit
+// hash, or an empty string otherwise.
+func CommitRef(ref string) string {
+	if fullSHA.MatchString(ref) {
+		return strings.ToLower(ref)
+	}
+	return ""
 }
 
 // FetchCommit makes cacheDir/<commit> hold url at commit, a full commit
 // hash, and returns that dir. A commit never changes, so a cached checkout
 // is reused without the network.
 func FetchCommit(ctx context.Context, url, commit, cacheDir string) (string, error) {
-	if !fullSHA.MatchString(commit) {
+	normalized := CommitRef(commit)
+	if normalized == "" {
 		return "", fmt.Errorf("fetch %s: %q is not a full commit hash", url, commit)
 	}
+	commit = normalized
 	dir, got, err := checkout(ctx, url, commit, cacheDir, commit)
 	if err != nil {
 		return "", err

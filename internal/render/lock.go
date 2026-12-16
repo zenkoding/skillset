@@ -38,8 +38,11 @@ type Lock struct {
 	Sets    map[string]SetLock    `json:"sets"`
 }
 
-// SourceLock is the commit a source was installed at; a local source has none.
+// SourceLock records the Git source and resolved commit. Local sources leave
+// all three fields empty.
 type SourceLock struct {
+	URL    string `json:"url,omitempty"`
+	Ref    string `json:"ref,omitempty"`
 	Commit string `json:"commit,omitempty"`
 }
 
