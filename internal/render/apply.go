@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/zenkoding/skillset/internal/catalog"
 	"github.com/zenkoding/skillset/internal/install"
 )
 
@@ -25,10 +26,13 @@ func abs(home, rel string) string { return filepath.Join(home, filepath.FromSlas
 
 // Plan is what an install would change.
 type Plan struct {
-	home  string
-	spec  *Spec
-	old   Lock
-	force bool
+	scope   catalog.Scope
+	home    string // scope.Root
+	spec    *Spec
+	old     Lock
+	force   bool
+	symlink func(string, string) error
+	copied  map[string][]FileSpec // links replaced by copies during Apply
 
 	Writes    []string // files to create or update
 	Unchanged int      // files already as wanted
@@ -66,14 +70,35 @@ func (p *Plan) block(rel string) bool {
 	return false
 }
 
+func (p *Plan) validLinkPath(rel string) bool {
+	if _, err := filepath.Localize(rel); err != nil || rel == "." {
+		p.Blocked = append(p.Blocked, fmt.Sprintf("invalid link path %q", rel))
+		return false
+	}
+	return true
+}
+
 // PlanInstall compares spec with what is on disk and in the lockfile.
 func PlanInstall(home string, spec *Spec, force bool) (*Plan, error) {
-	old, _, err := ReadLock(home)
+	return PlanScopedInstall(catalog.HomeScope(home), spec, force)
+}
+
+// PlanScopedInstall compares a scoped spec with disk and the install lock.
+func PlanScopedInstall(scope catalog.Scope, spec *Spec, force bool) (*Plan, error) {
+	home := scope.Root
+	old, _, err := ReadScopedLock(scope)
 	if err != nil {
 		return nil, err
 	}
-	p := &Plan{home: home, spec: spec, old: old, force: force,
-		files: map[string]FileSpec{}, owners: map[string]string{}, links: map[string]string{},
+	if scope.Kind == catalog.ScopeRepo {
+		spec, err = prepareRepoSpec(spec, old)
+		if err != nil {
+			return nil, err
+		}
+	}
+	p := &Plan{scope: scope, home: home, spec: spec, old: old, force: force,
+		copied: map[string][]FileSpec{},
+		files:  map[string]FileSpec{}, owners: map[string]string{}, links: map[string]string{},
 		Skipped: spec.Skipped, Notes: spec.Notes}
 	oldFiles, oldLinks := map[string]string{}, map[string]string{}
 	for _, s := range old.Sets {
@@ -135,7 +160,7 @@ func PlanInstall(home string, spec *Spec, force bool) (*Plan, error) {
 		}
 		for _, l := range ss.Links {
 			p.links[l.Path] = l.Target
-			if p.block(path.Dir(l.Path)) {
+			if !p.validLinkPath(l.Path) || p.block(path.Dir(l.Path)) || (scope.Kind == catalog.ScopeRepo && p.block(path.Join(path.Dir(l.Path), l.Target))) {
 				continue
 			}
 			fi, err := os.Lstat(abs(home, l.Path))
@@ -161,6 +186,11 @@ func PlanInstall(home string, spec *Spec, force bool) (*Plan, error) {
 			}
 		}
 	}
+	if scope.Kind == catalog.ScopeRepo {
+		if err := p.checkRepoAliases(oldFiles, oldLinks); err != nil {
+			return nil, err
+		}
+	}
 	for _, f := range sortedKeys(oldFiles) {
 		if _, ok := p.files[f]; ok {
 			continue
@@ -183,7 +213,7 @@ func PlanInstall(home string, spec *Spec, force bool) (*Plan, error) {
 		if _, ok := p.links[l]; ok {
 			continue
 		}
-		if checkNoSymlinkPath(home, path.Dir(l)) != nil {
+		if _, err := filepath.Localize(l); err != nil || l == "." || checkNoSymlinkPath(home, path.Dir(l)) != nil {
 			p.Kept = append(p.Kept, l)
 			continue
 		}
@@ -201,6 +231,10 @@ func PlanInstall(home string, spec *Spec, force bool) (*Plan, error) {
 	for _, name := range sortedKeys(old.Sets) {
 		for _, e := range old.Sets[name].Entries {
 			if !desired[e] {
+				if scope.Kind == catalog.ScopeRepo && checkNoSymlinkPath(home, e.File) != nil {
+					p.Kept = append(p.Kept, e.File)
+					continue
+				}
 				p.StaleEnts = append(p.StaleEnts, e)
 			}
 		}
@@ -209,6 +243,40 @@ func PlanInstall(home string, spec *Spec, force bool) (*Plan, error) {
 	sort.Strings(p.Drift)
 	sort.Strings(p.Blocked)
 	return p, nil
+}
+
+// A case-only rename can make a stale path and a desired path refer to the
+// same file on a case-insensitive filesystem. Do not remove the desired file.
+func (p *Plan) checkRepoAliases(oldFiles, oldLinks map[string]string) error {
+	desired := map[string]string{}
+	add := func(rel string) error {
+		key := strings.ToLower(rel)
+		if other, ok := desired[key]; ok && other != rel {
+			return fmt.Errorf("repo install destinations differ only in case: %q and %q", other, rel)
+		}
+		desired[key] = rel
+		return nil
+	}
+	for _, f := range sortedKeys(p.files) {
+		if err := add(f); err != nil {
+			return err
+		}
+	}
+	for _, l := range sortedKeys(p.links) {
+		if err := add(l); err != nil {
+			return err
+		}
+	}
+	for _, old := range append(sortedKeys(oldFiles), sortedKeys(oldLinks)...) {
+		if next, ok := desired[strings.ToLower(old)]; ok && next != old {
+			a, aErr := os.Lstat(abs(p.home, old))
+			b, bErr := os.Lstat(abs(p.home, next))
+			if aErr == nil && bErr == nil && os.SameFile(a, b) {
+				return fmt.Errorf("repo path changed case from %q to %q: uninstall before reinstalling", old, next)
+			}
+		}
+	}
+	return nil
 }
 
 // Err reports the drift that blocks Apply.
@@ -237,6 +305,9 @@ func (p *Plan) String() string {
 	for _, s := range p.Skipped {
 		fmt.Fprintf(&b, "%s\n", s)
 	}
+	for _, n := range p.Notes {
+		fmt.Fprintf(&b, "%s\n", n)
+	}
 	return b.String()
 }
 
@@ -247,12 +318,20 @@ func (p *Plan) Apply() error {
 	if err := p.Err(); err != nil {
 		return err
 	}
+	if err := checkLockPath(p.scope); err != nil {
+		return err
+	}
+	d, err := openInstallDisk(p.scope)
+	if err != nil {
+		return err
+	}
+	defer d.close()
 	written := cloneLock(p.old)
 	written.Sources = p.spec.Sources
 	mutated := false
-	err := p.apply(&written, &mutated)
+	err = p.apply(d, &written, &mutated)
 	if err != nil && mutated {
-		if werr := WriteLock(p.home, written); werr != nil {
+		if werr := d.writeLock(p.scope, written); werr != nil {
 			return errors.Join(err, fmt.Errorf("saving partial lockfile: %w", werr))
 		}
 	}
@@ -292,13 +371,13 @@ func setLock(l *Lock, name, version string) SetLock {
 	return s
 }
 
-func (p *Plan) apply(written *Lock, mutated *bool) error {
+func (p *Plan) apply(d installDisk, written *Lock, mutated *bool) error {
 	for _, path := range p.Writes {
 		f := p.files[path]
 		if err := checkNoSymlinkPath(p.home, path); err != nil {
 			return err
 		}
-		if err := writeAtomic(abs(p.home, path), f.Data, f.Mode); err != nil {
+		if err := d.write(path, f.Data, f.Mode); err != nil {
 			return err
 		}
 		*mutated = true
@@ -312,18 +391,39 @@ func (p *Plan) apply(written *Lock, mutated *bool) error {
 			if !p.linkPlanned(l) {
 				continue
 			}
-			dst := abs(p.home, l.Path)
 			if err := checkNoSymlinkPath(p.home, path.Dir(l.Path)); err != nil {
 				return err
 			}
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			if err := d.mkdirAll(path.Dir(l.Path)); err != nil {
 				return err
 			}
-			if err := os.Remove(dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if fi, err := d.lstat(l.Path); err == nil {
+				if fi.Mode()&fs.ModeSymlink == 0 {
+					return fmt.Errorf("%s is no longer a symlink", l.Path)
+				}
+				if err := d.remove(l.Path); err != nil {
+					return err
+				}
+			} else if !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
-			if err := os.Symlink(l.Target, dst); err != nil {
-				return err
+			if p.scope.Kind == catalog.ScopeRepo {
+				if err := checkNoSymlinkPath(p.home, path.Join(path.Dir(l.Path), l.Target)); err != nil {
+					return err
+				}
+			}
+			link := d.symlink
+			if p.symlink != nil {
+				link = p.symlink // test seam for platforms without symlink privileges
+			}
+			if err := link(l.Target, l.Path); err != nil {
+				if p.scope.Kind != catalog.ScopeRepo || !symlinkUnavailable(err) {
+					return err
+				}
+				if err := p.copySkill(d, written, mutated, name, l); err != nil {
+					return err
+				}
+				continue
 			}
 			*mutated = true
 			s := setLock(written, name, p.spec.Sets[name].Version)
@@ -348,7 +448,13 @@ func (p *Plan) apply(written *Lock, mutated *bool) error {
 			sl.Files[f.Path] = hash(f.Data)
 		}
 		for _, l := range ss.Links {
-			sl.Links[l.Path] = l.Target
+			if files, ok := p.copied[l.Path]; ok {
+				for _, f := range files {
+					sl.Files[f.Path] = hash(f.Data)
+				}
+			} else {
+				sl.Links[l.Path] = l.Target
+			}
 		}
 		for _, e := range ss.Entries {
 			if claimed[e.OwnedEntry] {
@@ -356,7 +462,10 @@ func (p *Plan) apply(written *Lock, mutated *bool) error {
 			}
 			claimed[e.OwnedEntry] = true
 			if !oldOwned[e.OwnedEntry] {
-				present, err := entryPresent(p.home, e.OwnedEntry)
+				if err := checkNoSymlinkPath(p.home, e.File); err != nil {
+					return err
+				}
+				present, err := d.entryPresent(e.OwnedEntry)
 				if err != nil {
 					return err
 				}
@@ -364,7 +473,7 @@ func (p *Plan) apply(written *Lock, mutated *bool) error {
 					continue
 				}
 			}
-			if err := putEntry(p.home, e); err != nil {
+			if err := d.putEntry(e); err != nil {
 				return err
 			}
 			*mutated = true
@@ -378,7 +487,7 @@ func (p *Plan) apply(written *Lock, mutated *bool) error {
 		next.Sets[name] = sl
 	}
 	for _, e := range p.StaleEnts {
-		if err := removeEntry(p.home, e); err != nil {
+		if err := d.removeEntry(e); err != nil {
 			return err
 		}
 		*mutated = true
@@ -386,13 +495,13 @@ func (p *Plan) apply(written *Lock, mutated *bool) error {
 			s.Entries = slices.DeleteFunc(s.Entries, func(x OwnedEntry) bool { return x == e })
 			written.Sets[n] = s
 		}
-		prune(p.home, e.File)
+		d.prune(e.File)
 	}
 	for _, f := range append(append([]string(nil), p.stale...), p.staleL...) {
 		if checkNoSymlinkPath(p.home, path.Dir(f)) != nil {
 			continue
 		}
-		if err := os.Remove(abs(p.home, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := d.remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		*mutated = true
@@ -400,12 +509,14 @@ func (p *Plan) apply(written *Lock, mutated *bool) error {
 			delete(s.Files, f)
 			delete(s.Links, f)
 		}
-		prune(p.home, f)
+		d.prune(f)
 	}
-	if err := install.EnsureGlobalIgnore(p.home); err != nil {
-		return err
+	if p.scope.Kind == catalog.ScopeHome {
+		if err := install.EnsureGlobalIgnore(p.home); err != nil {
+			return err
+		}
 	}
-	return WriteLock(p.home, next)
+	return d.writeLock(p.scope, next)
 }
 
 // linkPlanned reports whether l is one of the links the plan makes.
@@ -420,13 +531,11 @@ func (p *Plan) linkPlanned(l LinkSpec) bool {
 
 // prune removes the empty directories above rel, down to two path elements
 // under home, so the agents' own top-level directories stay.
-func prune(home, rel string) {
-	dir := filepath.Dir(filepath.FromSlash(rel))
-	for strings.Contains(dir, string(filepath.Separator)) {
-		if err := os.Remove(filepath.Join(home, dir)); err != nil {
+func (d installDisk) prune(rel string) {
+	for dir := path.Dir(rel); strings.Contains(dir, "/"); dir = path.Dir(dir) {
+		if err := d.remove(dir); err != nil {
 			return
 		}
-		dir = filepath.Dir(dir)
 	}
 }
 
@@ -434,13 +543,24 @@ func prune(home, rel string) {
 // links, and its files that are unchanged. Changed files are kept. With
 // dryRun nothing changes. A missing lockfile is fs.ErrNotExist.
 func Uninstall(home string, dryRun bool) (removed, kept []string, err error) {
-	l, ok, err := ReadLock(home)
+	return UninstallScoped(catalog.HomeScope(home), dryRun)
+}
+
+// UninstallScoped removes the installation recorded at scope.
+func UninstallScoped(scope catalog.Scope, dryRun bool) (removed, kept []string, err error) {
+	home := scope.Root
+	l, ok, err := ReadScopedLock(scope)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !ok {
 		return nil, nil, fs.ErrNotExist
 	}
+	d, err := openInstallDisk(scope)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer d.close()
 	for _, name := range sortedKeys(l.Sets) {
 		s := l.Sets[name]
 		for _, e := range s.Entries {
@@ -449,15 +569,15 @@ func Uninstall(home string, dryRun bool) (removed, kept []string, err error) {
 				continue
 			}
 			if !dryRun {
-				if err := removeEntry(home, e); err != nil {
+				if err := d.removeEntry(e); err != nil {
 					return removed, kept, err
 				}
-				prune(home, e.File)
+				d.prune(e.File)
 			}
 			removed = append(removed, describe(e))
 		}
 		for _, p := range sortedKeys(s.Links) {
-			if checkNoSymlinkPath(home, path.Dir(p)) != nil {
+			if _, err := filepath.Localize(p); err != nil || p == "." || checkNoSymlinkPath(home, path.Dir(p)) != nil {
 				kept = append(kept, p)
 				continue
 			}
@@ -466,10 +586,10 @@ func Uninstall(home string, dryRun bool) (removed, kept []string, err error) {
 				continue
 			}
 			if !dryRun {
-				if err := os.Remove(abs(home, p)); err != nil {
+				if err := d.remove(p); err != nil {
 					return removed, kept, err
 				}
-				prune(home, p)
+				d.prune(p)
 			}
 			removed = append(removed, p)
 		}
@@ -485,17 +605,17 @@ func Uninstall(home string, dryRun bool) (removed, kept []string, err error) {
 				kept = append(kept, p)
 			default:
 				if !dryRun {
-					if err := os.Remove(abs(home, p)); err != nil {
+					if err := d.remove(p); err != nil {
 						return removed, kept, err
 					}
-					prune(home, p)
+					d.prune(p)
 				}
 				removed = append(removed, p)
 			}
 		}
 	}
 	if !dryRun {
-		if err := os.Remove(abs(home, LockPath)); err != nil {
+		if err := d.remove(lockRel(scope)); err != nil {
 			return removed, kept, err
 		}
 	}
@@ -507,7 +627,7 @@ func describe(e OwnedEntry) string {
 	switch e.Kind {
 	case KindHook:
 		what = e.Event + " " + e.Command
-	case KindDCGCustomPath, KindInstructions:
+	case KindDCGCustomPath, KindInstructions, kindClaudeImport:
 		what = e.Value
 	}
 	return fmt.Sprintf("%s (%s %s)", e.File, e.Kind, what)

@@ -35,6 +35,7 @@ func commitCatalog(t *testing.T, repo, text, tag string) {
 }
 
 func TestRemoteCatalog(t *testing.T) {
+	isolateGit(t)
 	repo, home := t.TempDir(), t.TempDir()
 	gitRun(t, repo, "init", "-q", "-b", "main")
 	commitCatalog(t, repo, "one\n", "v0.1.0")

@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -43,7 +44,7 @@ const DefaultURL = "https://github.com/zenkoding/skillset.git"
 const CatalogDir = "config"
 
 // CacheDir holds fetched catalogs, one directory per ref, relative to HOME.
-const CacheDir = ".cache/skillset"
+const CacheDir = catalog.CacheDir
 
 // LockPath is the pinned ref, relative to HOME.
 const LockPath = catalog.ConfigDir + "/lock.toml"
@@ -174,11 +175,27 @@ fetched fresh every time.`,
 	var dryRun bool
 	uninstall := &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove the links and unedited copies apply installed",
+		Short: "Remove installed entries, links and unedited files",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if opts.home == "" {
-				return errors.New("no home directory: set HOME or --home")
+			scope, gitRoot, err := opts.commandScope(cmd, !cmd.Flags().Changed("catalog"))
+			if err != nil {
+				return err
+			}
+			if err := requireHome(scope); err != nil {
+				return err
+			}
+			if scope.Kind == catalog.ScopeRepo && cmd.Flags().Changed("catalog") {
+				return errors.New("--catalog is for legacy home installs and cannot be used with --repo")
+			}
+			if scope.Kind == catalog.ScopeHome && gitRoot != "" {
+				// A repo whose config was removed no longer auto-selects repo
+				// scope. Don't silently uninstall the user's home setup.
+				if _, err := os.Lstat(filepath.Join(gitRoot, catalog.RepoLockName)); err == nil {
+					return errors.New("repo lockfile exists without skillset.toml: use --repo to remove that install or --home <dir> to remove a home install")
+				} else if !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
 			}
 			report := func(removed, kept []string) {
 				verb := "removed"
@@ -192,26 +209,32 @@ fetched fresh every time.`,
 					cmd.Printf("kept %s (changed or not ours)\n", p)
 				}
 			}
-			_, lockErr := os.Stat(filepath.Join(opts.home, render.LockPath))
-			hasLock := lockErr == nil
-			if hasLock {
-				removed, kept, err := render.Uninstall(opts.home, dryRun)
+			removed, kept, err := render.UninstallScoped(scope, dryRun)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			if scope.Kind == catalog.ScopeRepo {
 				if err != nil {
-					return err
+					cmd.Println("nothing installed (no repo lockfile)")
+				} else {
+					report(removed, kept)
 				}
+				return nil // legacy links are user-scoped only
+			}
+			if err == nil {
 				report(removed, kept)
 				// Migrating users may still have legacy links to clean up.
-				if _, err := os.Stat(filepath.Join(opts.home, install.ManifestPath)); err != nil {
+				if _, err := os.Stat(filepath.Join(scope.Root, install.ManifestPath)); err != nil {
 					return nil
 				}
 			}
 			// Without --catalog, links point into the release cache. The
 			// local set's links are ours too.
-			root := filepath.Join(opts.home, CacheDir)
+			root := scope.CacheRoot
 			if opts.catalog != "" {
 				root = opts.catalog
 			}
-			removed, kept, err := install.Uninstall(opts.home, !dryRun, root, filepath.Join(opts.home, catalog.LocalDir))
+			removed, kept, err = install.Uninstall(scope.Root, !dryRun, root, filepath.Join(scope.Root, catalog.LocalDir))
 			if err != nil {
 				return err
 			}
@@ -219,6 +242,7 @@ fetched fresh every time.`,
 			return nil
 		},
 	}
+	bindRepoFlag(uninstall)
 	uninstall.Flags().BoolVar(&dryRun, "dry-run", false, "only list what would be removed")
 	root.AddCommand(uninstall)
 	return root

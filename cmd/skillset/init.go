@@ -30,7 +30,8 @@ func newInitCmd(opts *options, in io.Reader) *cobra.Command {
 		Use:   "init [source]",
 		Short: "Choose a source, hosts and sets and save them to the config",
 		Long: `Choose a source, hosts and sets, and save them to
-~/.config/skillset/config.toml.
+~/.config/skillset/config.toml, or to skillset.toml at the Git root with --repo.
+Repo scope requires a Git source, not a local directory.
 
 The source is a local directory, a git URL or owner/repo on GitHub, with an
 optional @ref: a branch, a tag or a full commit hash. Without @ref it is
@@ -51,10 +52,14 @@ the sets they require are added at install time.`,
 			if cmd.Flags().Changed("catalog") || cmd.Flags().Changed("url") {
 				return errors.New("init takes its source as an argument: skillset init <source>")
 			}
-			if opts.home == "" {
-				return errors.New("no home directory: set HOME or --home")
+			scope, _, err := opts.commandScope(cmd, false)
+			if err != nil {
+				return err
 			}
-			cfg, _, err := catalog.ReadConfig(opts.home)
+			if err := requireHome(scope); err != nil {
+				return err
+			}
+			cfg, _, err := scope.ReadConfig()
 			if err != nil {
 				return err
 			}
@@ -71,7 +76,7 @@ the sets they require are added at install time.`,
 			case saved != catalog.Source{}:
 				src = saved
 			}
-			c, _, err := opts.openSource(cmd, src, sourceRevision{})
+			c, _, err := openSource(cmd, scope, src, sourceRevision{})
 			if assumed && errors.Is(err, source.ErrRefNotFound) {
 				return fmt.Errorf("%w (no @ref given, so main was assumed: add @<branch>)", err)
 			}
@@ -137,10 +142,14 @@ the sets they require are added at install time.`,
 				return err
 			}
 			cfg.Sources = []catalog.Source{src}
-			if err := catalog.WriteConfig(opts.home, cfg); err != nil {
+			if err := scope.WriteConfig(cfg); err != nil {
 				return err
 			}
-			cmd.Printf("wrote %s\n", catalog.ConfigPath(opts.home))
+			cmd.Printf("wrote %s\n", scope.ConfigPath())
+			if scope.Kind == catalog.ScopeRepo {
+				cmd.Println("next: skillset install --repo")
+				return nil
+			}
 			if _, err := exec.LookPath("dcg"); err != nil {
 				cmd.Printf("warning: dcg is not installed, so destructive commands are not guarded. Install it with:\n  %s\n", DcgInstall)
 			}
@@ -153,6 +162,7 @@ the sets they require are added at install time.`,
 			return nil
 		},
 	}
+	bindRepoFlag(cmd)
 	cmd.Flags().StringSliceVar(&hosts, "host", nil, "hosts to install for: "+strings.Join(catalog.Hosts, ", "))
 	return cmd
 }
@@ -186,11 +196,17 @@ type sourceRevision struct {
 // openSource loads the catalog in src and returns the commit it is at (empty
 // for a local source). A git source is fetched by commit; an empty commit
 // means resolve the configured ref first.
-func (o *options) openSource(cmd *cobra.Command, src catalog.Source, revision sourceRevision) (*catalog.Catalog, string, error) {
+func openSource(cmd *cobra.Command, scope catalog.Scope, src catalog.Source, revision sourceRevision) (*catalog.Catalog, string, error) {
+	if err := scope.ValidateSource(src); err != nil {
+		return nil, "", err
+	}
 	if src.Path != "" {
 		cmd.Printf("source: %s\n", src.Path)
 		c, err := catalog.Load(filepath.Join(src.Path, CatalogDir))
 		return c, "", err
+	}
+	if scope.CacheRoot == "" {
+		return nil, "", errors.New("no home directory for the source cache: set HOME")
 	}
 	ctx := cmd.Context()
 	commit := revision.commit
@@ -201,7 +217,7 @@ func (o *options) openSource(cmd *cobra.Command, src catalog.Source, revision so
 			return nil, "", err
 		}
 	}
-	dir, err := source.FetchCommit(ctx, src.URL, commit, filepath.Join(o.home, CacheDir))
+	dir, err := source.FetchCommit(ctx, src.URL, commit, scope.CacheRoot)
 	if err != nil {
 		if revision.locked {
 			err = fmt.Errorf("locked commit %s is no longer fetchable; run skillset upgrade: %w", commit, err)

@@ -72,12 +72,20 @@ func (c Config) validate() error {
 
 // ConfigPath is the config file under home.
 func ConfigPath(home string) string {
-	return filepath.Join(home, ConfigDir, "config.toml")
+	return HomeScope(home).ConfigPath()
 }
 
 // ReadConfig reads home's config. ok is false when there is none.
 func ReadConfig(home string) (cfg Config, ok bool, err error) {
-	path := ConfigPath(home)
+	return HomeScope(home).ReadConfig()
+}
+
+// ReadConfig reads the selected scope's config.
+func (s Scope) ReadConfig() (cfg Config, ok bool, err error) {
+	path := s.ConfigPath()
+	if err := s.checkRepoConfig(); err != nil {
+		return Config{}, false, err
+	}
 	md, err := toml.DecodeFile(path, &cfg)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Config{}, false, nil
@@ -91,6 +99,11 @@ func ReadConfig(home string) (cfg Config, ok bool, err error) {
 	if err := cfg.validate(); err != nil {
 		return Config{}, false, fmt.Errorf("%s: %w", path, err)
 	}
+	for _, src := range cfg.Sources {
+		if err := s.ValidateSource(src); err != nil {
+			return Config{}, false, fmt.Errorf("%s: %w", path, err)
+		}
+	}
 	return cfg, true, nil
 }
 
@@ -98,6 +111,19 @@ func ReadConfig(home string) (cfg Config, ok bool, err error) {
 // keys in a fixed order, lists sorted, no timestamps, so the same choices
 // always give the same bytes and two people's changes merge cleanly.
 func WriteConfig(home string, cfg Config) error {
+	return HomeScope(home).WriteConfig(cfg)
+}
+
+// WriteConfig writes the selected scope's config.
+func (s Scope) WriteConfig(cfg Config) error {
+	for _, src := range cfg.Sources {
+		if err := s.ValidateSource(src); err != nil {
+			return err
+		}
+	}
+	if err := s.checkRepoConfig(); err != nil {
+		return err
+	}
 	cfg.Schema = Schema
 	cfg.Hosts = sorted(cfg.Hosts)
 	cfg.Sets = sorted(cfg.Sets)
@@ -113,11 +139,39 @@ func WriteConfig(home string, cfg Config) error {
 	if err := enc.Encode(cfg); err != nil {
 		return err
 	}
-	path := ConfigPath(home)
+	path := s.ConfigPath()
+	if s.Kind == ScopeRepo {
+		// Replace rather than truncate, so a hard link cannot modify
+		// another file outside the repository.
+		root, err := os.OpenRoot(s.Root)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		return WriteRepoFile(root, filepath.Base(path), b.Bytes(), 0o644)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	return os.WriteFile(path, b.Bytes(), 0o644)
+}
+
+func (s Scope) checkRepoConfig() error {
+	if s.Kind != ScopeRepo {
+		return nil
+	}
+	path := s.ConfigPath()
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("refusing to use %s: not a regular file (symlinks are not allowed)", path)
+	}
+	return nil
 }
 
 func sorted(s []string) []string {
