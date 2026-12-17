@@ -6,15 +6,11 @@ skillset builds an agent setup for Claude Code and Codex from composable sets of
 
 ```bash
 git clone https://github.com/zenkoding/skillset.git && cd skillset
-make git-setup                          # use the repo's commit template and commit-msg hook
-make install                            # install the binary from this checkout
-skillset init "$PWD"                    # pick hosts and sets from this checkout (optional: default is everything)
-skillset --catalog "$PWD/config" plan   # preview
-skillset --catalog "$PWD/config" apply  # install from the working tree
-make validate                           # lint, build, test, doc-rot guard
+make git-setup   # use the repo's commit template and commit-msg hook
+make validate    # lint, build, test, doc-rot guard, set versions
 ```
 
-See [README.md](README.md) for sets and what apply installs.
+See [README.md](README.md) for what sets install and [local development](docs/contributing/local-dev.md) to try the CLI without changing your home install.
 
 ## Dev docs
 
@@ -59,4 +55,4 @@ Config lives under `config/`, the catalog. Code lives everywhere else.
 3. If the model should reach for it on its own at a moment its description can't catch (an event, a step in a loop), add one line to its set's `instructions.md`. Skip skills only a person runs.
 4. To read a file from `config/shared/`, link it from the skill (`[work sizing](references/work-sizing.md)`) and run `make shared`. Edit the canonical copy, never a copy in a skill.
 5. Bump the set's `version` in `set.toml`: patch for wording, minor for a new skill, hook or MCP server, major for a removed or renamed one. A change to a shared file needs a bump in every set whose skills carry a copy. `make validate` fails without it.
-6. Run `make repo-skills`, then `skillset --catalog "$PWD/config" plan`, then the same command with `apply`.
+6. Run `make repo-skills` and `make validate`. To try the installed skill, use the [scratch-home workflow](docs/contributing/local-dev.md).

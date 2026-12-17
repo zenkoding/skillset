@@ -139,7 +139,6 @@ func TestInitSources(t *testing.T) {
 		{name: "short commit", args: []string{url + "@" + branch[:7]}, error: "full commit hash"},
 		{name: "set missing at the ref", args: []string{url + "@v1.0.0", "--set", "other"}, error: `unknown set "other"`},
 		{name: "not a source", args: []string{"nonsense"}, error: "not a source"},
-		{name: "catalog flag", args: []string{"--catalog", filepath.Join(repo, "config")}, error: "skillset init <source>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -178,9 +177,8 @@ func TestInitSources(t *testing.T) {
 			if tt.commit != "" && !strings.Contains(out, tt.commit[:12]) {
 				t.Fatalf("output does not show commit %s:\n%s", tt.commit[:12], out)
 			}
-			// Until install (#50), plan ignores a git source: say so.
-			if tt.want.URL != "" && !strings.Contains(out, "plan and apply do not read this source yet") {
-				t.Fatalf("output does not warn that plan ignores the source:\n%s", out)
+			if !strings.Contains(out, "next: skillset install") {
+				t.Fatalf("output does not suggest install:\n%s", out)
 			}
 		})
 	}

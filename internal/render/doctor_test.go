@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/zenkoding/skillset/internal/catalog"
-	"github.com/zenkoding/skillset/internal/install"
 	"github.com/zenkoding/skillset/internal/setupblock"
 )
 
@@ -245,9 +244,10 @@ func TestDoctorSetupBlockAndLegacyState(t *testing.T) {
 	home := t.TempDir()
 	doctorConfig(t, home, catalog.Source{Name: "test", Path: t.TempDir()})
 	doctorLock(t, home, Lock{})
-	doctorWrite(t, abs(home, catalog.LocalDir+"/instructions.md"), "current local set", 0o644)
-	paths := []string{catalog.ConfigDir + "/lock.toml", install.ManifestPath}
-	for _, path := range paths {
+	local := ".config/skillset/local"
+	doctorWrite(t, abs(home, local+"/instructions.md"), "personal instructions", 0o644)
+	paths := []string{local, ".config/skillset/lock.toml", ".local/state/skillset/installed-links.json"}
+	for _, path := range paths[1:] {
 		doctorWrite(t, abs(home, path), "old", 0o644)
 	}
 	findings := Doctor(DoctorOptions{Scope: catalog.HomeScope(home)})

@@ -27,7 +27,7 @@ reinstalled only if needed, not advanced to new tags. Commit pins stay fixed.`,
 			if err != nil {
 				return err
 			}
-			cfg, err := readInstallConfig(cmd, scope)
+			cfg, err := readInstallConfig(scope)
 			if err != nil {
 				return err
 			}

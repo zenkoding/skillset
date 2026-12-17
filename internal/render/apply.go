@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/zenkoding/skillset/internal/catalog"
-	"github.com/zenkoding/skillset/internal/install"
 )
 
 func hash(data []byte) string {
@@ -512,7 +511,7 @@ func (p *Plan) apply(d installDisk, written *Lock, mutated *bool) error {
 		d.prune(f)
 	}
 	if p.scope.Kind == catalog.ScopeHome {
-		if err := install.EnsureGlobalIgnore(p.home); err != nil {
+		if err := ensureGlobalIgnore(p.home); err != nil {
 			return err
 		}
 	}
@@ -555,6 +554,9 @@ func UninstallScoped(scope catalog.Scope, dryRun bool) (removed, kept []string, 
 	}
 	if !ok {
 		return nil, nil, fs.ErrNotExist
+	}
+	if l.Schema != LockSchema || l.Sets == nil {
+		return nil, nil, fmt.Errorf("invalid lockfile at %s: run skillset doctor", scope.LockPath())
 	}
 	d, err := openInstallDisk(scope)
 	if err != nil {

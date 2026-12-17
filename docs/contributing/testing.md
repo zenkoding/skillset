@@ -14,7 +14,7 @@ Smaller targets for use while working:
 
 ```sh
 make test                                 # Go tests and JSON check; run before committing
-go test ./internal/source -run TestFetch  # one test
+go test ./internal/source -run '^TestResolveAndFetchCommit$' # one test
 make check-docs                           # doc-rot guard only
 make check-versions                       # set version check only
 make shared                               # rewrite the shared reference copies in skills

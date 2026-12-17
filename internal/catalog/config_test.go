@@ -2,12 +2,9 @@ package catalog
 
 import (
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/zenkoding/skillset/internal/install"
 )
 
 func TestConfigRoundTrip(t *testing.T) {
@@ -126,72 +123,25 @@ func TestReadConfig(t *testing.T) {
 	}
 }
 
-func TestLoadLocal(t *testing.T) {
-	c := &Catalog{Sets: map[string]*Set{"base": {Name: "base"}}}
-	tests := []struct {
-		name         string
-		files        map[string]string // under HOME
-		instructions string            // the set's instructions content; "-" when no set is expected
-		error        string
-	}{
-		{"no dir", nil, "-", ""},
-		{"no manifest", map[string]string{LocalDir + "/instructions.md": "mine\n"}, "mine\n", ""},
-		{"manifest", map[string]string{LocalDir + "/set.toml": "name = \"local\"\nversion = \"0.1.0\"\nrequires = [\"base\"]", LocalDir + "/instructions.md": "mine\n"}, "mine\n", ""},
-		{"wrong name", map[string]string{LocalDir + "/set.toml": "name = \"mine\"\nversion = \"0.1.0\""}, "", `name must be "local"`},
-		{"manifest without version", map[string]string{LocalDir + "/set.toml": `name = "local"`}, "", "missing version"},
-		{"unknown requirement", map[string]string{LocalDir + "/set.toml": "name = \"local\"\nversion = \"0.1.0\"\nrequires = [\"x\"]"}, "", `unknown set "x"`},
-		{"old layout", map[string]string{LocalDir + "/shared.md": "mine\n"}, "", "shared.md is not part of a set"},
-		{"unprefixed skill", map[string]string{LocalDir + "/skills/mine/SKILL.md": "---\nname: mine\n---\n"}, "", `skill mine must be named "local-<name>"`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := catalogOf(t, tt.files)
-			s, err := c.LoadLocal(home)
-			if tt.error != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.error) {
-					t.Fatalf("error = %v, want %q", err, tt.error)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tt.instructions == "-" {
-				if s != nil {
-					t.Fatalf("got set %+v, want none", s)
-				}
-				return
-			}
-			data, err := os.ReadFile(s.Instructions)
-			if err != nil || string(data) != tt.instructions {
-				t.Fatalf("instructions = %q, %v; want %q", data, err, tt.instructions)
-			}
-		})
-	}
-}
-
 func TestSelect(t *testing.T) {
 	c := &Catalog{Sets: map[string]*Set{
 		"base": {Name: "base"},
 		"dcg":  {Name: "dcg", Requires: []string{"base"}},
 		"misc": {Name: "misc"},
 	}}
-	local := &Set{Name: LocalName, Requires: []string{"misc"}}
 	tests := []struct {
 		name  string
 		names []string
 		hosts []string
-		local *Set
 		sets  string
 		host  string
 	}{
-		{"defaults to everything", nil, nil, nil, "base,dcg,misc", "claude,codex,pi"},
-		{"requires added", []string{"dcg"}, []string{"codex"}, nil, "base,dcg", "codex"},
-		{"local last with its requires", []string{"dcg"}, nil, local, "base,dcg,misc,local", "claude,codex,pi"},
+		{"defaults to everything", nil, nil, "base,dcg,misc", "claude,codex,pi"},
+		{"requires added", []string{"dcg"}, []string{"codex"}, "base,dcg", "codex"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			sel, err := c.Select(tt.names, tt.hosts, tt.local)
+			sel, err := c.Select(tt.names, tt.hosts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,82 +156,5 @@ func TestSelect(t *testing.T) {
 				t.Fatalf("hosts = %s, want %s", got, tt.host)
 			}
 		})
-	}
-}
-
-// TestHostsAndLocal installs for Codex only, with a local set, and checks
-// that nothing Claude-only lands and the local part comes last.
-func TestHostsAndLocal(t *testing.T) {
-	root := catalogOf(t, map[string]string{
-		"sets/base/set.toml":               manifest("base"),
-		"sets/base/instructions.md":        "base\n",
-		"sets/base/hooks/line.sh":          "",
-		"sets/base/dcg/pack.yaml":          "",
-		"sets/base/output-styles/dry.md":   "",
-		"sets/base/skills/base-x/SKILL.md": skill("base-x"),
-	})
-	home := catalogOf(t, map[string]string{
-		LocalDir + "/instructions.md":         "mine\n",
-		LocalDir + "/skills/local-y/SKILL.md": skill("local-y"),
-	})
-	c, err := Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	local, err := c.LoadLocal(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sel, err := c.Select(nil, []string{"codex"}, local)
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, err := c.Source(sel.Sets, sel.Hosts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := install.MakeSourcePlan(src, home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := p.Apply(); err != nil {
-		t.Fatal(err)
-	}
-	tests := []struct {
-		path string
-		want string // "" means must not exist
-	}{
-		{".codex/AGENTS.md", "base\nmine\n"},
-		{".codex/skills/base-x/SKILL.md", skill("base-x")},
-		{".agents/skills/local-y/SKILL.md", skill("local-y")},
-		{".config/dcg/packs/pack.yaml", "\x00"},
-		{".claude/CLAUDE.md", ""},
-		{".claude/skills/base-x", ""},
-		{".claude/hooks/line.sh", ""},
-		{".claude/output-styles/dry.md", ""},
-		{".claude/settings.json", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join(home, tt.path))
-			switch {
-			case tt.want == "":
-				if err == nil {
-					t.Fatalf("%s should not be installed", tt.path)
-				}
-			case err != nil:
-				t.Fatal(err)
-			case tt.want != "\x00" && string(data) != tt.want:
-				t.Fatalf("%s = %q, want %q", tt.path, data, tt.want)
-			}
-		})
-	}
-	// A second plan sees the local links as ours: nothing to do.
-	p, err = install.MakeSourcePlan(src, home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(p.String(), "0 to link") || len(p.Remove)+len(p.Kept)+len(p.Clashes) > 0 {
-		t.Fatalf("second plan not clean:\n%s", p)
 	}
 }

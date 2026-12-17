@@ -122,91 +122,10 @@ func readSet(t *testing.T, dir string) string {
 	return string(b)
 }
 
-func TestFetch(t *testing.T) {
-	ctx := context.Background()
-	r := newRemote(t)
-	c1 := r.commit("one")
-	r.tag("v1.0.0", true)
-	c2 := r.commit("two")
-	r.tag("v1.1.0", false)
-	cache := filepath.Join(t.TempDir(), "cache")
-
-	dir1, got1, err := Fetch(ctx, r.url, "v1.0.0", cache)
-	if err != nil {
-		t.Fatalf("Fetch v1.0.0: %v", err)
-	}
-	if dir1 != filepath.Join(cache, "v1.0.0") || got1 != c1 || readSet(t, dir1) != "one" {
-		t.Fatalf("Fetch v1.0.0 = (%q, %q), content %q; want commit %q, content one", dir1, got1, readSet(t, dir1), c1)
-	}
-
-	dir2, got2, err := Fetch(ctx, r.url, "v1.1.0", cache)
-	if err != nil {
-		t.Fatalf("Fetch v1.1.0: %v", err)
-	}
-	if got2 != c2 || readSet(t, dir2) != "two" {
-		t.Fatalf("Fetch v1.1.0 commit %q content %q; want %q two", got2, readSet(t, dir2), c2)
-	}
-	if readSet(t, dir1) != "one" {
-		t.Error("second fetch changed the first ref's checkout")
-	}
-
-	t.Run("branch ref", func(t *testing.T) {
-		dir, commit, err := Fetch(ctx, r.url, "main", cache)
-		if err != nil {
-			t.Fatalf("Fetch main: %v", err)
-		}
-		if commit != c2 || readSet(t, dir) != "two" {
-			t.Errorf("Fetch main commit %q content %q; want %q two", commit, readSet(t, dir), c2)
-		}
-	})
-
-	t.Run("reuses existing checkout", func(t *testing.T) {
-		// Prove no network: a dead URL still resolves from the cache.
-		dir, commit, err := Fetch(ctx, filepath.Join(t.TempDir(), "gone.git"), "v1.0.0", cache)
-		if err != nil {
-			t.Fatalf("Fetch cached: %v", err)
-		}
-		if dir != dir1 || commit != c1 {
-			t.Errorf("Fetch cached = (%q, %q), want (%q, %q)", dir, commit, dir1, c1)
-		}
-	})
-
-	t.Run("failed fetch leaves nothing", func(t *testing.T) {
-		if _, _, err := Fetch(ctx, r.url, "v9.9.9", cache); err == nil {
-			t.Fatal("Fetch of unknown ref: want error")
-		}
-		entries, err := os.ReadDir(cache)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var names []string
-		for _, e := range entries {
-			names = append(names, e.Name())
-		}
-		if got, want := strings.Join(names, ","), "main,v1.0.0,v1.1.0"; got != want {
-			t.Errorf("cache entries = %s, want %s", got, want)
-		}
-	})
-}
-
-func TestFetchDashURL(t *testing.T) {
-	cache := t.TempDir()
-	marker := filepath.Join(t.TempDir(), "ran")
-	if _, _, err := Fetch(context.Background(), "--upload-pack=touch "+marker, "v1.0.0", cache); err == nil {
-		t.Fatal("Fetch() with dash URL: want error")
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Error("dash URL was parsed as --upload-pack")
-	}
-}
-
-func TestFetchRejectsBadRef(t *testing.T) {
-	for _, ref := range []string{"", ".", "..", "-c", ".hidden", "feat/x", `a\b`} {
-		t.Run(ref, func(t *testing.T) {
-			cache := t.TempDir()
-			if _, _, err := Fetch(context.Background(), "unused", ref, cache); err == nil {
-				t.Errorf("Fetch(%q): want error", ref)
-			}
-		})
+func TestFetchCommitRejectsOptionLikeURL(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	_, err := FetchCommit(t.Context(), "--not-a-repository", strings.Repeat("0", 40), t.TempDir())
+	if err == nil || (!strings.Contains(err.Error(), "strange pathname") && !strings.Contains(err.Error(), "does not appear to be a git repository")) {
+		t.Fatalf("FetchCommit did not treat the URL as a positional argument: %v", err)
 	}
 }

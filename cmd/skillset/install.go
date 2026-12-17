@@ -44,7 +44,7 @@ Run skillset init before the first install.`,
 			if err != nil {
 				return err
 			}
-			cfg, err := readInstallConfig(cmd, scope)
+			cfg, err := readInstallConfig(scope)
 			if err != nil {
 				return err
 			}
@@ -136,10 +136,7 @@ func (f *installFlags) bind(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "show the plan and change nothing")
 }
 
-func readInstallConfig(cmd *cobra.Command, scope catalog.Scope) (catalog.Config, error) {
-	if cmd.Flags().Changed("catalog") || cmd.Flags().Changed("url") {
-		return catalog.Config{}, fmt.Errorf("%s reads its source from the config: to use a local catalog, run skillset init <dir>", cmd.Name())
-	}
+func readInstallConfig(scope catalog.Scope) (catalog.Config, error) {
 	if err := requireHome(scope); err != nil {
 		return catalog.Config{}, err
 	}
@@ -158,15 +155,7 @@ func readInstallConfig(cmd *cobra.Command, scope catalog.Scope) (catalog.Config,
 }
 
 func planInstall(scope catalog.Scope, c *catalog.Catalog, cfg catalog.Config, src catalog.Source, commit string, force bool, confirmImport func() (bool, error)) (*render.Spec, *render.Plan, error) {
-	var local *catalog.Set
-	if scope.Kind == catalog.ScopeHome {
-		var err error
-		local, err = c.LoadLocal(scope.Root)
-		if err != nil {
-			return nil, nil, err
-		}
-	}
-	sel, err := c.Select(cfg.Sets, cfg.Hosts, local)
+	sel, err := c.Select(cfg.Sets, cfg.Hosts)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -52,7 +52,7 @@ enabled = ["core.git", "platform.github"]
 
 func doInstall(t *testing.T, home string, c *catalog.Catalog, sets, hosts []string, force bool) (*Plan, error) {
 	t.Helper()
-	sel, err := c.Select(sets, hosts, nil)
+	sel, err := c.Select(sets, hosts)
 	if err != nil {
 		t.Fatal(err)
 	}

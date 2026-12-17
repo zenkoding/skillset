@@ -13,7 +13,7 @@ This repo carries its own skillset install, so the workflow skills work on a fre
 
 ## Agent-only rules
 
-- Run `make install` to build the binary from this checkout. Preview with `skillset --catalog "$PWD/config" plan` before installing anything into `$HOME`.
+- To test the CLI, follow the [scratch-home workflow](docs/contributing/local-dev.md) and preview with `skillset install --dry-run`. Use `make repo-skills` to regenerate the checkout's own assets.
 - For issue tracker operations, follow [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 - Write commit messages and PR titles as Conventional Commits, in the format `CONTRIBUTING.md` gives. Never use `--no-verify` to get past the `commit-msg` hook.
 - Markdown: no hard wraps. One line per paragraph or list item; the viewer wraps.

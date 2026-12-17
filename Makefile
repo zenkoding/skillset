@@ -31,7 +31,7 @@ help: ## Show this help message
 	@echo ""
 	@echo "Local development:"
 	@echo "  $(YELLOW)Install binary:$(NC)  make install"
-	@echo "  $(YELLOW)Try the catalog:$(NC) skillset --catalog \"\$$PWD/config\" plan, then apply"
+	@echo "  $(YELLOW)Try the catalog:$(NC) see docs/contributing/local-dev.md"
 	@echo "  $(YELLOW)Before a PR:$(NC)     make validate"
 	@echo ""
 
@@ -78,8 +78,10 @@ shared: ## Copy each config/shared reference into the skills that link it
 	@go test ./internal/catalog -run TestSharedCopiesCurrent -count=1 -update
 	@echo "$(GREEN)✓$(NC) Shared reference copies written"
 
-repo-skills: ## Regenerate the repo's own skills, instructions and hook (.agents/, .claude/skills/) from config/
-	@go test ./internal/catalog -run TestRepoSkillsCurrent -count=1 -update
+# Keep Go's build cache and local telemetry counters out of HOME too.
+repo-skills: ## Regenerate committed skills, instructions and hooks from the working tree
+	@GOCACHE="$(abspath $(BIN_DIR)/go-build)" TEST_TELEMETRY_DIR="$(abspath $(BIN_DIR)/go-telemetry)" \
+		GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test ./internal/catalog -run '^TestRepoSkillsCurrent$$' -count=1 -update
 	@echo "$(GREEN)✓$(NC) Repo-scoped skills regenerated"
 
 check-versions: ## Fail when a set changed since origin/main without a version bump

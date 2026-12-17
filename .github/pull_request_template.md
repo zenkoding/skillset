@@ -8,7 +8,7 @@
 
 ### How to test
 
-<!-- Numbered steps a reviewer can run on a fresh checkout. Then what you ran and its result, and what was not tested. Include `make validate`, and `skillset --catalog "$PWD/config" plan` when the change affects what gets installed. -->
+<!-- Numbered steps a reviewer can run on a fresh checkout. Then what you ran and its result, and what was not tested. Include `make validate`. For changes to installed content, include `make repo-skills` or a `skillset install --dry-run` preview against a scratch home, as applicable. -->
 
 ### Reviewer notes
 

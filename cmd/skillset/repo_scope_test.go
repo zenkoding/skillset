@@ -55,7 +55,7 @@ func repoFixture(t *testing.T) (src, repo, home string) {
 func TestRepoScopeLifecycle(t *testing.T) {
 	src, repo, home := repoFixture(t)
 	label := "scope: repo (" + repo + ")"
-	scope := catalog.Scope{Kind: catalog.ScopeRepo, Root: repo, CacheRoot: filepath.Join(home, CacheDir)}
+	scope := catalog.Scope{Kind: catalog.ScopeRepo, Root: repo, CacheRoot: filepath.Join(home, catalog.CacheDir)}
 	const skill = ".agents/skills/base-one/SKILL.md"
 	const link = ".claude/skills/base-one"
 	const pack = ".agents/skillset/base/dcg/custom.yaml"
@@ -177,9 +177,9 @@ func TestRepoScopeOverrides(t *testing.T) {
 		t.Fatal("--home changed the repo install")
 	}
 	runScope(t, "scope: repo ("+repo+")", "install", "--auto-apply")
-	runScope(t, "scope: home ("+home+")", "uninstall", "--catalog", filepath.Join(src, CatalogDir))
+	runScope(t, "scope: home ("+home+")", "uninstall", "--home", home)
 	if !exists(filepath.Join(repo, catalog.RepoLockName)) {
-		t.Fatal("legacy uninstall removed the repo installation")
+		t.Fatal("explicit home uninstall removed the repo installation")
 	}
 	if err := os.Remove(filepath.Join(repo, "skillset.toml")); err != nil {
 		t.Fatal(err)

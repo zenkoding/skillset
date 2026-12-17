@@ -49,9 +49,6 @@ the sets they require are added at install time.`,
   skillset init ~/src/skillset`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if cmd.Flags().Changed("catalog") || cmd.Flags().Changed("url") {
-				return errors.New("init takes its source as an argument: skillset init <source>")
-			}
 			scope, _, err := opts.commandScope(cmd, false)
 			if err != nil {
 				return err
@@ -153,12 +150,7 @@ the sets they require are added at install time.`,
 			if _, err := exec.LookPath("dcg"); err != nil {
 				cmd.Printf("warning: dcg is not installed, so destructive commands are not guarded. Install it with:\n  %s\n", DcgInstall)
 			}
-			// Until install (#50), plan and apply ignore the source.
-			if src.Path != "" {
-				cmd.Printf("next: skillset --catalog %s plan\n", filepath.Join(src.Path, CatalogDir))
-			} else {
-				cmd.Println("note: plan and apply do not read this source yet; they use the pinned release")
-			}
+			cmd.Println("next: skillset install (preview with --dry-run)")
 			return nil
 		},
 	}
