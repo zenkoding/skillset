@@ -18,38 +18,39 @@ import (
 // editFile reads path (empty when missing), runs fn, and writes the result
 // when it differs. fn returns the new content; an empty result removes the
 // file.
-func editFile(path string, fn func([]byte) ([]byte, error)) error {
-	old, err := os.ReadFile(path)
+func (d installDisk) editFile(rel string, fn func([]byte) ([]byte, error)) error {
+	old, err := d.read(rel)
 	exists := err == nil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	out, err := fn(old)
 	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w", abs(d.base, rel), err)
 	}
 	if exists && bytes.Equal(old, out) {
 		return nil
 	}
 	if len(bytes.TrimSpace(out)) == 0 {
 		if exists {
-			return os.Remove(path)
+			return d.remove(rel)
 		}
 		return nil
 	}
 	mode := fs.FileMode(0o644)
-	if fi, err := os.Stat(path); err == nil {
+	if fi, err := d.lstat(rel); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved // keep a dotfiles manager's symlink
-	}
-	return writeAtomic(path, out, mode)
+	return d.write(rel, out, mode)
 }
 
 // entryPresent reports whether e is in its file already.
 func entryPresent(home string, e OwnedEntry) (bool, error) {
-	data, err := os.ReadFile(filepath.Join(home, filepath.FromSlash(e.File)))
+	return (installDisk{base: home}).entryPresent(e)
+}
+
+func (d installDisk) entryPresent(e OwnedEntry) (bool, error) {
+	data, err := d.read(e.File)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -57,7 +58,7 @@ func entryPresent(home string, e OwnedEntry) (bool, error) {
 		return false, err
 	}
 	switch e.Kind {
-	case KindInstructions:
+	case KindInstructions, kindClaudeImport:
 		return hasLine(data, e.Value), nil
 	case KindHook:
 		m, err := loadJSON(data)
@@ -87,10 +88,14 @@ func entryPresent(home string, e OwnedEntry) (bool, error) {
 
 // putEntry adds e to its file, or updates it when already there.
 func putEntry(home string, e EntrySpec) error {
-	if err := checkNoSymlinkPath(home, e.File); err != nil {
+	return (installDisk{base: home}).putEntry(e)
+}
+
+func (d installDisk) putEntry(e EntrySpec) error {
+	if err := checkNoSymlinkPath(d.base, e.File); err != nil {
 		return err
 	}
-	return editFile(filepath.Join(home, filepath.FromSlash(e.File)), func(data []byte) ([]byte, error) {
+	return d.editFile(e.File, func(data []byte) ([]byte, error) {
 		return putBytes(e, data)
 	})
 }
@@ -121,6 +126,11 @@ func putBytes(e EntrySpec, data []byte) ([]byte, error) {
 			return data, nil
 		}
 		return appendLine(data, e.Value), nil
+	case kindClaudeImport:
+		if hasLine(data, e.Value) {
+			return data, nil
+		}
+		return append([]byte(e.Value+"\n"), data...), nil
 	case KindHook:
 		m, err := loadJSON(data)
 		if err != nil {
@@ -160,16 +170,24 @@ func putBytes(e EntrySpec, data []byte) ([]byte, error) {
 
 // removeEntry removes e from its file; a missing file or entry is fine.
 func removeEntry(home string, e OwnedEntry) error {
-	if err := checkNoSymlinkPath(home, e.File); err != nil {
+	return (installDisk{base: home}).removeEntry(e)
+}
+
+func (d installDisk) removeEntry(e OwnedEntry) error {
+	if err := checkNoSymlinkPath(d.base, e.File); err != nil {
 		return err
 	}
-	path := filepath.Join(home, filepath.FromSlash(e.File))
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+	if _, err := d.lstat(e.File); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	return editFile(path, func(data []byte) ([]byte, error) {
+	return d.editFile(e.File, func(data []byte) ([]byte, error) {
 		switch e.Kind {
 		case KindInstructions:
+			return removeLine(data, e.Value), nil
+		case kindClaudeImport:
+			if rest, ok := bytes.CutPrefix(data, []byte(e.Value+"\n")); ok {
+				return rest, nil
+			}
 			return removeLine(data, e.Value), nil
 		case KindHook:
 			m, err := loadJSON(data)
@@ -198,9 +216,9 @@ func removeEntry(home string, e OwnedEntry) error {
 			}
 			return dumpNonEmpty(m)
 		case KindDCGPack:
-			return dcgRemove(splitLines(data), "enabled", e.Name), nil
+			return removeDCGEntry(data, e.File, "enabled", e.Name), nil
 		case KindDCGCustomPath:
-			return dcgRemove(splitLines(data), "custom_paths", e.Value), nil
+			return removeDCGEntry(data, e.File, "custom_paths", e.Value), nil
 		}
 		return nil, fmt.Errorf("unknown entry kind %q", e.Kind)
 	})
@@ -671,6 +689,22 @@ func dcgAdd(lines []string, key, item string) []byte {
 	}
 	out := append(append(append([]string(nil), lines[:e]...), block...), lines[e:]...)
 	return joinLines(out)
+}
+
+// Remove the repo file if deleting an entry leaves only empty [packs]
+// scaffolding. Comments, other settings and user-owned packs keep it alive.
+var emptyRepoDCG = regexp.MustCompile(`^\s*\[packs\](\s+(enabled|custom_paths)\s*=\s*\[\s*\])*\s*$`)
+
+func removeDCGEntry(data []byte, file, key, item string) []byte {
+	lines := splitLines(data)
+	if !dcgHas(lines, key, item) {
+		return data
+	}
+	out := dcgRemove(lines, key, item)
+	if file == repoDCGConfig && emptyRepoDCG.Match(out) {
+		return nil
+	}
+	return out
 }
 
 func dcgRemove(lines []string, key, item string) []byte {

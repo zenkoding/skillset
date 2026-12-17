@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -22,13 +21,16 @@ func newInstallCmd(opts *options, in io.Reader) *cobra.Command {
 	var flags installFlags
 	cmd := &cobra.Command{
 		Use:   "install",
-		Short: "Render the chosen sets for each host into HOME",
+		Short: "Render the chosen sets for each host into HOME or the current repository",
 		Long: `Render the sets in ~/.config/skillset/config.toml for each host: skills into
 ~/.agents/skills (linked from ~/.claude/skills for Claude), merged
 instructions, hook scripts, dcg packs, MCP servers and output styles. Entries
 in files you also edit (settings.json, hooks.json, config.toml, CLAUDE.md,
 AGENTS.md) are added and removed one by one, never rewritten. What was
 installed is recorded in ~/.config/skillset/skillset.lock.json.
+
+Inside a Git worktree with skillset.toml at its root, install uses that config
+and writes to the repository instead. Use --home <dir> to override detection.
 
 Without flags, choose sets in an interactive picker. With --set or --host,
 supply your choices directly. The config is updated only after installing.
@@ -38,7 +40,11 @@ Run skillset init before the first install.`,
   skillset install --auto-apply`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := opts.readInstallConfig(cmd)
+			scope, _, err := opts.commandScope(cmd, true)
+			if err != nil {
+				return err
+			}
+			cfg, err := readInstallConfig(cmd, scope)
 			if err != nil {
 				return err
 			}
@@ -61,12 +67,12 @@ Run skillset init before the first install.`,
 			if len(opts.sets) > 0 {
 				cfg.Sets, changed = opts.sets, true
 			}
-			lock, _, err := render.ReadLock(opts.home)
+			lock, _, err := render.ReadScopedLock(scope)
 			if err != nil {
 				return err
 			}
 			src := cfg.Sources[0]
-			c, commit, err := opts.openSource(cmd, src, installRevision(src, lock.Sources[src.Name]))
+			c, commit, err := openSource(cmd, scope, src, installRevision(src, lock.Sources[src.Name]))
 			if err != nil {
 				return err
 			}
@@ -78,7 +84,8 @@ Run skillset init before the first install.`,
 				changed = !slices.Equal(slices.Sorted(slices.Values(picked)), slices.Sorted(slices.Values(cfg.Sets)))
 				cfg.Sets = picked
 			}
-			_, p, err := opts.planInstall(c, cfg, src, commit, flags.force)
+			confirmImport := opts.confirmClaudeImport(cmd, in, scope, flags)
+			_, p, err := planInstall(scope, c, cfg, src, commit, flags.force, confirmImport)
 			if err != nil {
 				return err
 			}
@@ -86,12 +93,12 @@ Run skillset init before the first install.`,
 				return err
 			}
 			if changed {
-				if err := catalog.WriteConfig(opts.home, cfg); err != nil {
+				if err := scope.WriteConfig(cfg); err != nil {
 					return err
 				}
 			}
-			opts.reportInstalled(cmd, p)
-			if !flags.autoApply && opts.isTTY(in) {
+			reportInstalled(cmd, scope, p)
+			if scope.Kind == catalog.ScopeHome && !flags.autoApply && opts.isTTY(in) {
 				offerSetup(cmd, bufio.NewReader(in))
 			}
 			return nil
@@ -123,43 +130,61 @@ type installFlags struct {
 }
 
 func (f *installFlags) bind(cmd *cobra.Command) {
+	bindRepoFlag(cmd)
 	cmd.Flags().BoolVar(&f.autoApply, "auto-apply", false, "install without asking")
 	cmd.Flags().BoolVar(&f.force, "force", false, "overwrite files changed since skillset installed them")
 	cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "show the plan and change nothing")
 }
 
-func (o *options) readInstallConfig(cmd *cobra.Command) (catalog.Config, error) {
+func readInstallConfig(cmd *cobra.Command, scope catalog.Scope) (catalog.Config, error) {
 	if cmd.Flags().Changed("catalog") || cmd.Flags().Changed("url") {
 		return catalog.Config{}, fmt.Errorf("%s reads its source from the config: to use a local catalog, run skillset init <dir>", cmd.Name())
 	}
-	if o.home == "" {
-		return catalog.Config{}, errors.New("no home directory: set HOME or --home")
+	if err := requireHome(scope); err != nil {
+		return catalog.Config{}, err
 	}
-	cfg, ok, err := catalog.ReadConfig(o.home)
+	cfg, ok, err := scope.ReadConfig()
 	if err != nil {
 		return cfg, err
 	}
 	if !ok || len(cfg.Sources) != 1 {
-		return cfg, fmt.Errorf("no source in %s: run skillset init first", catalog.ConfigPath(o.home))
+		init := "skillset init"
+		if scope.Kind == catalog.ScopeRepo {
+			init += " --repo"
+		}
+		return cfg, fmt.Errorf("no source in %s: run %s first", scope.ConfigPath(), init)
 	}
 	return cfg, nil
 }
 
-func (o *options) planInstall(c *catalog.Catalog, cfg catalog.Config, src catalog.Source, commit string, force bool) (*render.Spec, *render.Plan, error) {
-	local, err := c.LoadLocal(o.home)
-	if err != nil {
-		return nil, nil, err
+func planInstall(scope catalog.Scope, c *catalog.Catalog, cfg catalog.Config, src catalog.Source, commit string, force bool, confirmImport func() (bool, error)) (*render.Spec, *render.Plan, error) {
+	var local *catalog.Set
+	if scope.Kind == catalog.ScopeHome {
+		var err error
+		local, err = c.LoadLocal(scope.Root)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	sel, err := c.Select(cfg.Sets, cfg.Hosts, local)
 	if err != nil {
 		return nil, nil, err
 	}
-	spec, err := render.Render(o.home, src, commit, sel)
+	spec, err := render.RenderScoped(scope, src, commit, sel, confirmImport)
 	if err != nil {
 		return nil, nil, err
 	}
-	p, err := render.PlanInstall(o.home, spec, force)
+	p, err := render.PlanScopedInstall(scope, spec, force)
 	return spec, p, err
+}
+
+func (o *options) confirmClaudeImport(cmd *cobra.Command, in io.Reader, scope catalog.Scope, flags installFlags) func() (bool, error) {
+	if scope.Kind != catalog.ScopeRepo || flags.dryRun || flags.autoApply || !o.isTTY(in) {
+		return nil
+	}
+	return func() (bool, error) {
+		return o.confirm("Prepend @AGENTS.md to CLAUDE.md?", in, cmd.OutOrStdout())
+	}
 }
 
 func (o *options) runInstallPlan(cmd *cobra.Command, in io.Reader, p *render.Plan, flags installFlags, prompt string, needsConfirm bool, apply func() error) error {
@@ -182,14 +207,16 @@ func (o *options) runInstallPlan(cmd *cobra.Command, in io.Reader, p *render.Pla
 			return errors.New("cancelled")
 		}
 	}
-	return apply()
-}
-
-func (o *options) reportInstalled(cmd *cobra.Command, p *render.Plan) {
-	cmd.Printf("installed %s into %s\n", strings.Join(p.Sets, ", "), filepath.Clean(o.home))
-	for _, n := range p.Notes {
+	notes := len(p.Notes)
+	err := apply()
+	for _, n := range p.Notes[notes:] {
 		cmd.Println(n)
 	}
+	return err
+}
+
+func reportInstalled(cmd *cobra.Command, scope catalog.Scope, p *render.Plan) {
+	cmd.Printf("installed %s into %s\n", strings.Join(p.Sets, ", "), scope.Root)
 }
 
 func confirm(prompt string, in io.Reader, out io.Writer) (bool, error) {

@@ -23,7 +23,11 @@ branch, or the latest stable release when using a vX.Y.Z tag. Other tags are
 reinstalled only if needed, not advanced to new tags. Commit pins stay fixed.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := opts.readInstallConfig(cmd)
+			scope, _, err := opts.commandScope(cmd, true)
+			if err != nil {
+				return err
+			}
+			cfg, err := readInstallConfig(cmd, scope)
 			if err != nil {
 				return err
 			}
@@ -39,15 +43,15 @@ reinstalled only if needed, not advanced to new tags. Commit pins stay fixed.`,
 				cmd.Printf("source %s is pinned to commit %s; nothing to upgrade\n", src.Name, commit)
 				return nil
 			}
-			old, hasLock, err := render.ReadLock(opts.home)
+			old, hasLock, err := render.ReadScopedLock(scope)
 			if err != nil {
 				return err
 			}
-			c, commit, err := opts.openSource(cmd, src, sourceRevision{commit: commit})
+			c, commit, err := openSource(cmd, scope, src, sourceRevision{commit: commit})
 			if err != nil {
 				return err
 			}
-			spec, p, err := opts.planInstall(c, cfg, src, commit, flags.force)
+			spec, p, err := planInstall(scope, c, cfg, src, commit, flags.force, nil)
 			if err != nil {
 				return err
 			}
@@ -67,8 +71,19 @@ reinstalled only if needed, not advanced to new tags. Commit pins stay fixed.`,
 			// tag may point to the same commit, or only set versions changed.
 			changed := !hasLock || refChanged || !maps.Equal(old.Sources, spec.Sources) || versionsChanged || p.HasChanges()
 			if !changed && p.Err() == nil {
+				for _, n := range p.Notes {
+					cmd.Println(n)
+				}
 				cmd.Printf("source %s is already up to date\n", src.Name)
 				return nil
+			}
+			// Offer the optional import only after detecting an upgrade. It
+			// should not turn an otherwise up-to-date install into a change.
+			if confirmImport := opts.confirmClaudeImport(cmd, in, scope, flags); changed && p.Err() == nil && confirmImport != nil {
+				_, p, err = planInstall(scope, c, cfg, src, commit, flags.force, confirmImport)
+				if err != nil {
+					return err
+				}
 			}
 			apply := func() error {
 				if err := p.Apply(); err != nil {
@@ -79,7 +94,7 @@ reinstalled only if needed, not advanced to new tags. Commit pins stay fixed.`,
 				}
 				if refChanged {
 					cfg.Sources[0] = src
-					if err := catalog.WriteConfig(opts.home, cfg); err != nil {
+					if err := scope.WriteConfig(cfg); err != nil {
 						return upgradeRecovery(err, src.Ref)
 					}
 				}
@@ -88,7 +103,7 @@ reinstalled only if needed, not advanced to new tags. Commit pins stay fixed.`,
 			if err := opts.runInstallPlan(cmd, in, p, flags, "Upgrade?", changed, apply); err != nil || flags.dryRun {
 				return err
 			}
-			opts.reportInstalled(cmd, p)
+			reportInstalled(cmd, scope, p)
 			return nil
 		},
 	}

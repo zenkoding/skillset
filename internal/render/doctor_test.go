@@ -75,7 +75,7 @@ func TestDoctorConfigAndLock(t *testing.T) {
 			if tt.check == "lockfile" {
 				wantPath = lockPath
 			}
-			requireFinding(t, Doctor(DoctorOptions{Home: home}), tt.check, wantPath, tt.message, tt.fix)
+			requireFinding(t, Doctor(DoctorOptions{Scope: catalog.HomeScope(home)}), tt.check, wantPath, tt.message, tt.fix)
 		})
 	}
 }
@@ -156,7 +156,7 @@ func TestDoctorInstalledState(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			findings := Doctor(DoctorOptions{Home: home, LookPath: func(name string) (string, error) {
+			findings := Doctor(DoctorOptions{Scope: catalog.HomeScope(home), LookPath: func(name string) (string, error) {
 				if name != "dcg" {
 					t.Errorf("unexpected binary %q", name)
 				}
@@ -211,7 +211,7 @@ func TestDoctorSetSelectionOffline(t *testing.T) {
 				locked["dev"] = SetLock{}
 			}
 			doctorLock(t, home, Lock{Sets: locked, Sources: map[string]SourceLock{"test": {Commit: commit}}})
-			findings := Doctor(DoctorOptions{Home: home})
+			findings := Doctor(DoctorOptions{Scope: catalog.HomeScope(home)})
 			if tt.want == "" {
 				if len(findings) != 0 {
 					t.Fatalf("unexpected findings %+v", findings)
@@ -239,7 +239,7 @@ func TestDoctorSetupBlockAndLegacyState(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			requireFinding(t, Doctor(DoctorOptions{Home: home, RepoRoot: repo}), "setup", path, tt.message, "base-setup-repo")
+			requireFinding(t, Doctor(DoctorOptions{Scope: catalog.HomeScope(home), RepoRoot: repo}), "setup", path, tt.message, "base-setup-repo")
 		})
 	}
 	home := t.TempDir()
@@ -250,7 +250,7 @@ func TestDoctorSetupBlockAndLegacyState(t *testing.T) {
 	for _, path := range paths {
 		doctorWrite(t, abs(home, path), "old", 0o644)
 	}
-	findings := Doctor(DoctorOptions{Home: home})
+	findings := Doctor(DoctorOptions{Scope: catalog.HomeScope(home)})
 	if len(findings) != len(paths) {
 		t.Fatalf("legacy findings = %+v", findings)
 	}
@@ -263,5 +263,5 @@ func TestDoctorRejectsEscapingLockPaths(t *testing.T) {
 	home := t.TempDir()
 	doctorConfig(t, home, catalog.Source{Name: "test", Path: t.TempDir()}, "base")
 	doctorLock(t, home, Lock{Sets: map[string]SetLock{"base": {Files: map[string]string{"../outside": "anything"}}}})
-	requireFinding(t, Doctor(DoctorOptions{Home: home}), "lockfile", abs(home, LockPath), "invalid file path", "restore")
+	requireFinding(t, Doctor(DoctorOptions{Scope: catalog.HomeScope(home)}), "lockfile", abs(home, LockPath), "invalid file path", "restore")
 }
