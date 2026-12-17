@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/zenkoding/skillset/internal/catalog"
-	"github.com/zenkoding/skillset/internal/install"
 	"github.com/zenkoding/skillset/internal/setupblock"
 )
 
@@ -115,8 +114,9 @@ func (r *doctorReport) checkRepository(root string) {
 
 func (r *doctorReport) checkLegacy(home string) {
 	for _, legacy := range []struct{ rel, fix string }{
-		{catalog.ConfigDir + "/lock.toml", "remove the old pin once you no longer use plan or apply"},
-		{install.ManifestPath, "review and remove legacy installed links, then remove this manifest"},
+		{catalog.ConfigDir + "/local", "back up any personal set files you want to keep, then remove this directory"},
+		{catalog.ConfigDir + "/lock.toml", "remove this obsolete source pin; the configured source now determines the ref"},
+		{".local/state/skillset/installed-links.json", "review and remove legacy installed links, then remove this manifest"},
 	} {
 		p := abs(home, legacy.rel)
 		if _, err := os.Lstat(p); err == nil {
@@ -172,14 +172,7 @@ func localSelection(scope catalog.Scope, cfg catalog.Config, lock Lock) map[stri
 	if err != nil {
 		return nil
 	}
-	var local *catalog.Set
-	if scope.Kind == catalog.ScopeHome {
-		local, err = c.LoadLocal(scope.Root)
-		if err != nil {
-			return nil
-		}
-	}
-	sel, err := c.Select(cfg.Sets, cfg.Hosts, local)
+	sel, err := c.Select(cfg.Sets, cfg.Hosts)
 	if err != nil {
 		return nil
 	}

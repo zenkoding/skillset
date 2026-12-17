@@ -65,7 +65,7 @@ func TestUninstallSkipsSymlinks(t *testing.T) {
 func TestPartialApplyPersistsLock(t *testing.T) {
 	c := fixture(t)
 	home := t.TempDir()
-	sel, err := c.Select([]string{"base"}, []string{"claude"}, nil)
+	sel, err := c.Select([]string{"base"}, []string{"claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestHasChangesFalseOnNoop(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		sel, err := c.Select(sets, []string{"claude"}, nil)
+		sel, err := c.Select(sets, []string{"claude"})
 		if err != nil {
 			t.Fatal(err)
 		}

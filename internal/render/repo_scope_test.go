@@ -14,7 +14,7 @@ var repoSource = catalog.Source{Name: "test", URL: "https://example.invalid/repo
 
 func repoSpec(t *testing.T, scope catalog.Scope, hosts []string) *Spec {
 	t.Helper()
-	sel, err := fixture(t).Select([]string{"dev"}, hosts, nil)
+	sel, err := fixture(t).Select([]string{"dev"}, hosts)
 	if err != nil {
 		t.Fatal(err)
 	}

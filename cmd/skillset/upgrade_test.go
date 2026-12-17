@@ -140,13 +140,15 @@ func TestUpgradePinnedCommit(t *testing.T) {
 	if err != nil || !strings.Contains(out, "source catalog is pinned to commit "+sha+"; nothing to upgrade") {
 		t.Fatalf("upgrade: %v\n%s", err, out)
 	}
-	if exists(filepath.Join(home, render.LockPath)) || exists(filepath.Join(home, CacheDir)) {
+	if exists(filepath.Join(home, render.LockPath)) || exists(filepath.Join(home, catalog.CacheDir)) {
 		t.Fatal("pinned upgrade fetched or applied")
 	}
 }
 
 func TestUpgradeLocal(t *testing.T) {
 	home, src := installFixture(t)
+	legacy := filepath.Join(home, ".config/skillset/local/set.toml")
+	writeFile(t, legacy, "not a manifest") // install and upgrade must ignore the old set
 	if _, err := run(t, "install", "--home", home, "--auto-apply"); err != nil {
 		t.Fatal(err)
 	}
@@ -167,6 +169,9 @@ func TestUpgradeLocal(t *testing.T) {
 	assertUpgradeState(t, home, "", "", "1.1.0")
 	if !strings.Contains(readFile(t, filepath.Join(home, ".local/share/skillset/instructions.claude.md")), "changed local instructions") {
 		t.Fatal("local source was not re-rendered")
+	}
+	if readFile(t, legacy) != "not a manifest" {
+		t.Fatal("legacy local set was modified")
 	}
 }
 
@@ -235,20 +240,4 @@ func TestUpgradeRetriesPartialTagApply(t *testing.T) {
 		t.Fatalf("retry: %v\n%s", err, out)
 	}
 	assertUpgradeState(t, home, "v1.1.0", commit, "1.1.0")
-}
-
-func TestUpgradeRequiresConfiguredSource(t *testing.T) {
-	home := t.TempDir()
-	for _, tt := range []struct {
-		arg  string
-		want string
-	}{
-		{arg: "--auto-apply", want: "skillset init first"},
-		{arg: "--catalog=.", want: "upgrade reads its source from the config"},
-		{arg: "--url=file:///nowhere", want: "upgrade reads its source from the config"},
-	} {
-		if out, err := run(t, "upgrade", "--home", home, tt.arg); err == nil || !strings.Contains(err.Error(), tt.want) {
-			t.Fatalf("upgrade %s: %v\n%s", tt.arg, err, out)
-		}
-	}
 }

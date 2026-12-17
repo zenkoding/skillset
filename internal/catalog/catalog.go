@@ -1,5 +1,4 @@
-// Package catalog reads sets from a catalog directory and turns a selection
-// of them into an install.Source.
+// Package catalog reads and validates sets and resolves their dependencies.
 //
 // A set is one self-contained directory, sets/<name>/, and holds nothing
 // outside this layout (docs/rfcs/2026-11-10-config-and-set-formats.md):
@@ -18,6 +17,7 @@
 package catalog
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -28,8 +28,6 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-
-	"github.com/zenkoding/skillset/internal/install"
 )
 
 // SetsDir holds the sets, relative to the catalog root.
@@ -255,7 +253,7 @@ func (s *Set) scanSkills(dir string) ([]string, error) {
 		if _, err := os.Stat(md); errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("set %s: skills/%s has no SKILL.md", s.Name, name)
 		}
-		fm, err := install.FrontmatterName(md)
+		fm, err := frontmatterName(md)
 		if err != nil {
 			return nil, err
 		}
@@ -393,83 +391,28 @@ func (c *Catalog) Resolve(names []string) ([]*Set, error) {
 	return out, nil
 }
 
-// HostSkillDirs are the HOME-relative skill directories each host reads.
-var HostSkillDirs = map[string][]string{
-	"claude": {".claude/skills"},
-	"codex":  {".codex/skills", ".agents/skills"},
-}
-
-// Home directories the current installer links set files into, until the
-// per-host renderers replace it.
-const (
-	hookHome        = ".claude/hooks"
-	packHome        = ".config/dcg/packs"
-	outputStyleHome = ".claude/output-styles"
-)
-
-// Source turns resolved sets into what the installer installs for hosts:
-// per host, each set's instructions then its host instructions; every
-// set's skills; on Claude its hook scripts and output styles; and its dcg
-// packs. Sets outside the catalog (the local set) are owned roots too.
-func (c *Catalog) Source(sets []*Set, hosts []string) (install.Source, error) {
-	src := install.Source{Root: c.Root, Instructions: map[string][]string{}, SkillDirs: []string{}}
-	want := map[string]bool{}
-	for _, h := range hosts {
-		if !contains(Hosts, h) {
-			return src, fmt.Errorf("unknown host %q", h)
-		}
-		want[h] = true
+// frontmatterName returns the name in a SKILL.md file's frontmatter, or ""
+// when there is none.
+func frontmatterName(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
 	}
-	for _, h := range Hosts {
-		if want[h] {
-			src.SkillDirs = append(src.SkillDirs, HostSkillDirs[h]...)
+	defer func() { _ = f.Close() }()
+	s := bufio.NewScanner(f)
+	if !s.Scan() || strings.TrimSpace(s.Text()) != "---" {
+		return "", s.Err()
+	}
+	for s.Scan() {
+		line := s.Text()
+		if strings.TrimSpace(line) == "---" {
+			break
+		}
+		if v, ok := strings.CutPrefix(line, "name:"); ok {
+			return strings.Trim(strings.TrimSpace(v), `"'`), nil
 		}
 	}
-	owner := map[string]string{} // HOME-relative path -> set
-	link := func(s *Set, home, path string) error {
-		home = filepath.Join(home, filepath.Base(path))
-		if prev, ok := owner[home]; ok {
-			return fmt.Errorf("sets %s and %s both install %s", prev, s.Name, home)
-		}
-		owner[home] = s.Name
-		src.Configs = append(src.Configs, install.Config{Home: home, Repo: path})
-		return nil
-	}
-	for _, s := range sets {
-		if !strings.HasPrefix(s.Dir, c.Root+string(filepath.Separator)) {
-			src.Roots = append(src.Roots, s.Dir)
-		}
-		for _, h := range Hosts {
-			if !want[h] {
-				continue
-			}
-			if s.Instructions != "" {
-				src.Instructions[h] = append(src.Instructions[h], s.Instructions)
-			}
-			if p := s.HostInstructions[h]; p != "" {
-				src.Instructions[h] = append(src.Instructions[h], p)
-			}
-		}
-		if s.SkillsDir != "" {
-			src.SkillRoots = append(src.SkillRoots, s.SkillsDir)
-		}
-		type part struct {
-			home  string
-			files []string
-		}
-		parts := []part{{packHome, s.Packs}}
-		if want["claude"] {
-			parts = append(parts, part{hookHome, s.HookFiles}, part{outputStyleHome, s.OutputStyles})
-		}
-		for _, part := range parts {
-			for _, f := range part.files {
-				if err := link(s, part.home, f); err != nil {
-					return src, err
-				}
-			}
-		}
-	}
-	return src, nil
+	return "", s.Err()
 }
 
 func contains(list []string, s string) bool {

@@ -1,5 +1,4 @@
-// Package source fetches release snapshots of the catalog repo into a local
-// cache and records the pinned ref in a lockfile.
+// Package source resolves Git refs and fetches catalog snapshots by commit.
 package source
 
 import (
@@ -47,25 +46,11 @@ func LatestTag(ctx context.Context, url string) (string, error) {
 	return best, nil
 }
 
-// Fetch makes cacheDir/<ref> hold url at ref and returns that dir and the commit.
-// An existing complete checkout is reused; old refs are never deleted.
-//
-// The checkout is built in a temp dir inside cacheDir and renamed into place,
+// checkout builds the checkout in a temp dir and renames it into place,
 // so a failed fetch leaves no half checkout behind.
-func Fetch(ctx context.Context, url, ref, cacheDir string) (dir, commit string, err error) {
-	if err := ValidRef(ref); err != nil {
-		return "", "", err
-	}
-	return checkout(ctx, url, ref, cacheDir, ref)
-}
-
-// checkout makes cacheDir/name hold url at want (a ref or a commit) and
-// returns that dir and the commit. An existing checkout is reused.
-//
-// The checkout is built in a temp dir inside cacheDir and renamed into place,
-// so a failed fetch leaves no half checkout behind.
-func checkout(ctx context.Context, url, want, cacheDir, name string) (dir, commit string, err error) {
-	dir = filepath.Join(cacheDir, name)
+// want must be a validated full commit hash; it names the cache directory.
+func checkout(ctx context.Context, url, want, cacheDir string) (dir, commit string, err error) {
+	dir = filepath.Join(cacheDir, want)
 
 	if info, statErr := os.Stat(dir); statErr == nil && info.IsDir() {
 		commit, err = headCommit(ctx, dir)
@@ -100,7 +85,7 @@ func checkout(ctx context.Context, url, want, cacheDir, name string) (dir, commi
 	}
 
 	if err := os.Rename(tmp, dir); err != nil {
-		// Another fetch of the same ref may have won the race: use its checkout.
+		// Another fetch of the same commit may have won the race: use its checkout.
 		if info, statErr := os.Stat(dir); statErr == nil && info.IsDir() {
 			commit, err = headCommit(ctx, dir)
 			return dir, commit, err
@@ -108,19 +93,6 @@ func checkout(ctx context.Context, url, want, cacheDir, name string) (dir, commi
 		return "", "", fmt.Errorf("move checkout into place: %w", err)
 	}
 	return dir, commit, nil
-}
-
-// ValidRef rejects refs that would not map to a single directory under the cache.
-func ValidRef(ref string) error {
-	switch {
-	case ref == "", ref == ".", ref == "..":
-		return fmt.Errorf("invalid ref %q", ref)
-	case strings.HasPrefix(ref, "-"), strings.HasPrefix(ref, "."):
-		return fmt.Errorf("invalid ref %q: must not start with %q", ref, ref[:1])
-	case strings.ContainsAny(ref, `/\`):
-		return fmt.Errorf("invalid ref %q: must not contain a path separator", ref)
-	}
-	return nil
 }
 
 func headCommit(ctx context.Context, dir string) (string, error) {

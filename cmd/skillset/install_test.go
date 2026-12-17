@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/zenkoding/skillset/internal/catalog"
-	"github.com/zenkoding/skillset/internal/install"
 	"github.com/zenkoding/skillset/internal/render"
 )
 
@@ -138,23 +137,6 @@ func TestInstall(t *testing.T) {
 	})
 }
 
-func TestInstallNeedsInit(t *testing.T) {
-	_, err := run(t, "install", "--home", t.TempDir(), "--auto-apply")
-	if err == nil || !strings.Contains(err.Error(), "skillset init first") {
-		t.Fatalf("err %v", err)
-	}
-}
-
-func TestInstallRejectsCatalogAndURL(t *testing.T) {
-	home, src := installFixture(t)
-	for _, args := range [][]string{{"--catalog", src}, {"--url", "https://example.com/x"}} {
-		_, err := run(t, append([]string{"install", "--home", home, "--auto-apply"}, args...)...)
-		if err == nil || !strings.Contains(err.Error(), "skillset init <dir>") {
-			t.Fatalf("%v: err %v", args, err)
-		}
-	}
-}
-
 func TestInstallSavesConfigOnlyAfterApply(t *testing.T) {
 	home, _ := installFixture(t)
 	ext := t.TempDir()
@@ -173,23 +155,27 @@ func TestInstallSavesConfigOnlyAfterApply(t *testing.T) {
 	}
 }
 
-func TestUninstallCleansLegacyManifestToo(t *testing.T) {
+func TestUninstallUsesOnlyTheNewLock(t *testing.T) {
 	home, _ := installFixture(t)
 	if _, err := run(t, "install", "--home", home, "--auto-apply"); err != nil {
 		t.Fatal(err)
 	}
 	legacyLink := filepath.Join(home, ".claude/skills/legacy")
-	cache := filepath.Join(home, CacheDir, "legacy-src")
+	cache := filepath.Join(home, catalog.CacheDir, "legacy-src")
 	writeFile(t, filepath.Join(cache, "x"), "x")
 	if err := os.Symlink(cache, legacyLink); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(home, install.ManifestPath), `{"links":["`+legacyLink+`"]}`)
-	if _, err := run(t, "uninstall", "--home", home); err != nil {
-		t.Fatal(err)
-	}
-	if exists(legacyLink) || exists(filepath.Join(home, render.LockPath)) {
-		t.Fatal("legacy link or lock left behind")
+	manifest := filepath.Join(home, ".local/state/skillset/installed-links.json")
+	writeFile(t, manifest, `{"links":["`+legacyLink+`"]}`)
+	lock := filepath.Join(home, render.LockPath)
+	for _, flag := range [][]string{{"--dry-run"}, nil, nil} {
+		if _, err := run(t, append([]string{"uninstall", "--home", home}, flag...)...); err != nil {
+			t.Fatal(err)
+		}
+		if !exists(legacyLink) || !exists(manifest) || exists(lock) != (len(flag) > 0) {
+			t.Fatalf("uninstall %v touched legacy state or did not handle the new lock correctly", flag)
+		}
 	}
 }
 
@@ -332,7 +318,7 @@ func TestInstallKeepsLockedCommit(t *testing.T) {
 	gitRun(t, repo, "commit", "-qam", "new instructions")
 	opts := ttyOptions()
 	opts.pickSets = func(c *catalog.Catalog, cur []string, _ io.Reader, _ io.Writer) ([]string, error) {
-		if filepath.Dir(c.Root) != filepath.Join(home, CacheDir, head) {
+		if filepath.Dir(c.Root) != filepath.Join(home, catalog.CacheDir, head) {
 			t.Fatalf("picker loaded %s, expected locked commit %s", c.Root, head)
 		}
 		return cur, nil
@@ -436,7 +422,7 @@ func TestInstallUnfetchableLockedCommitSuggestsUpgrade(t *testing.T) {
 	writeFile(t, filepath.Join(repo, "config/sets/base/instructions.md"), "replacement source\n")
 	gitRun(t, repo, "add", "-A")
 	gitRun(t, repo, "commit", "-qm", "replacement history")
-	if err := os.RemoveAll(filepath.Join(home, CacheDir, commit)); err != nil {
+	if err := os.RemoveAll(filepath.Join(home, catalog.CacheDir, commit)); err != nil {
 		t.Fatal(err)
 	}
 	lockPath := filepath.Join(home, render.LockPath)

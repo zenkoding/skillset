@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/zenkoding/skillset/internal/install"
 )
 
 func write(t *testing.T, path, body string) {
@@ -189,113 +187,7 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// TestInstall installs two sets and checks the per-host instructions, skills,
-// hook scripts, dcg packs and output styles.
-func TestInstall(t *testing.T) {
-	root := catalogOf(t, map[string]string{
-		"sets/base/set.toml":                manifest("base"),
-		"sets/base/instructions.md":         "base\n",
-		"sets/base/instructions.codex.md":   "base codex\n",
-		"sets/base/skills/base-x/SKILL.md":  skill("base-x"),
-		"sets/base/hooks/guard.sh":          "#!/bin/sh\n",
-		"sets/base/dcg/pack.yaml":           "pack\n",
-		"sets/base/output-styles/dry.md":    "dry\n",
-		"sets/cl/set.toml":                  manifest("cl", `requires = ["base"]`),
-		"sets/cl/instructions.md":           "cl\n",
-		"sets/cl/instructions.claude.md":    "cl claude\n",
-		"sets/cl/skills/cl-y/SKILL.md":      skill("cl-y"),
-		"sets/cl/skills/cl-y/references.md": "ref\n",
-	})
-	tests := []struct {
-		name  string
-		hosts []string
-		want  map[string]string // HOME-relative path -> content; "" means absent
-	}{
-		{"both hosts", Hosts, map[string]string{
-			".claude/CLAUDE.md":                 "base\ncl\ncl claude\n",
-			".codex/AGENTS.md":                  "base\nbase codex\ncl\n",
-			".agents/skills/base-x/SKILL.md":    skill("base-x"),
-			".claude/skills/cl-y/references.md": "ref\n",
-			".claude/hooks/guard.sh":            "#!/bin/sh\n",
-			".config/dcg/packs/pack.yaml":       "pack\n",
-			".claude/output-styles/dry.md":      "dry\n",
-			".claude/settings.json":             "",
-		}},
-		{"codex only", []string{"codex"}, map[string]string{
-			".codex/AGENTS.md":             "base\nbase codex\ncl\n",
-			".claude/CLAUDE.md":            "",
-			".claude/hooks/guard.sh":       "",
-			".claude/output-styles/dry.md": "",
-			".config/dcg/packs/pack.yaml":  "pack\n",
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			c, err := Load(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sets, err := c.Resolve([]string{"cl"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			src, err := c.Source(sets, tt.hosts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			p, err := install.MakeSourcePlan(src, home)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := p.Apply(); err != nil {
-				t.Fatal(err)
-			}
-			for path, want := range tt.want {
-				data, err := os.ReadFile(filepath.Join(home, path))
-				if want == "" {
-					if err == nil {
-						t.Errorf("%s exists, want absent", path)
-					}
-					continue
-				}
-				if err != nil {
-					t.Errorf("%s: %v", path, err)
-				} else if string(data) != want {
-					t.Errorf("%s = %q, want %q", path, data, want)
-				}
-			}
-		})
-	}
-}
-
-// TestSourceDuplicateFiles refuses two sets that install a file at the same
-// home path.
-func TestSourceDuplicateFiles(t *testing.T) {
-	root := catalogOf(t, map[string]string{
-		"sets/a/set.toml":   manifest("a"),
-		"sets/a/hooks/x.sh": "",
-		"sets/b/set.toml":   manifest("b"),
-		"sets/b/hooks/x.sh": "",
-		"sets/b/dcg/p.yaml": "",
-		"sets/a/dcg/q.yaml": "",
-	})
-	c, err := Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sets, err := c.Resolve(c.Names())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.Source(sets, Hosts); err == nil || !strings.Contains(err.Error(), "sets a and b both install .claude/hooks/x.sh") {
-		t.Fatalf("error = %v, want a duplicate hook error", err)
-	}
-}
-
-// TestRepoCatalog checks that every set in config/ installs cleanly into
-// an empty home: both instruction files, base's hooks, packs and output
-// style, and a skill from each set.
+// TestRepoCatalog checks that the checkout has the expected sets.
 func TestRepoCatalog(t *testing.T) {
 	root, err := filepath.Abs("../../config")
 	if err != nil {
@@ -322,44 +214,5 @@ func TestRepoCatalog(t *testing.T) {
 		if got := c.Sets[tt.set] != nil; got != tt.want {
 			t.Errorf("set %s present = %v, want %v", tt.set, got, tt.want)
 		}
-	}
-	sets, err := c.Resolve(c.Names())
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, err := c.Source(sets, Hosts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := t.TempDir()
-	p, err := install.MakeSourcePlan(src, home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := p.Err(); err != nil {
-		t.Fatal(err)
-	}
-	links := map[string]bool{}
-	for _, l := range p.Links {
-		links[l.Path] = true
-	}
-	want := []string{
-		".claude/CLAUDE.md", ".codex/AGENTS.md",
-		".claude/hooks/project-knowledge.sh", ".claude/hooks/dcg.sh",
-		".config/dcg/packs/kubectl-flag-bypass.yaml", ".claude/output-styles/dry.md",
-	}
-	for _, skill := range []string{"base-brief", "development-build", "collab-triage-prs", "architecture-optimize", "quality-fix-bug", "product-envision", "productivity-i-have-adhd"} {
-		want = append(want, ".claude/skills/"+skill, ".agents/skills/"+skill)
-	}
-	for _, w := range want {
-		if !links[filepath.Join(home, w)] {
-			t.Errorf("no link for %s", w)
-		}
-	}
-	if len(p.Copies) != 0 {
-		t.Errorf("copies = %+v, want none: sets no longer ship settings", p.Copies)
-	}
-	if len(p.Skipped) != 0 {
-		t.Errorf("skipped = %v, want none", p.Skipped)
 	}
 }

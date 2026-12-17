@@ -84,7 +84,7 @@ func Name(url string) string {
 }
 
 // validRef rejects refs git would refuse and anything git could read as an
-// option. Unlike ValidRef it allows slashes: the ref never names a path.
+// option.
 func validRef(ref string) error {
 	bad := ref == "" || strings.HasPrefix(ref, "-") || strings.HasPrefix(ref, "/") ||
 		strings.HasSuffix(ref, "/") || strings.HasSuffix(ref, ".lock") ||
@@ -161,7 +161,7 @@ func FetchCommit(ctx context.Context, url, commit, cacheDir string) (string, err
 		return "", fmt.Errorf("fetch %s: %q is not a full commit hash", url, commit)
 	}
 	commit = normalized
-	dir, got, err := checkout(ctx, url, commit, cacheDir, commit)
+	dir, got, err := checkout(ctx, url, commit, cacheDir)
 	if err != nil {
 		return "", err
 	}

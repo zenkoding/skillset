@@ -7,18 +7,14 @@ Build your own agent setup for supported agents (Claude Code, Codex and pi) from
 ```sh
 go install github.com/zenkoding/skillset/cmd/skillset@latest
 
-skillset init        # pick a source (default zenkoding/skillset@main), hosts and sets
-skillset plan        # preview what changes in your home directory
-skillset apply       # install
-skillset update      # move to the newest release tag, then apply
-skillset uninstall   # remove what apply installed (--dry-run to preview)
+skillset init                 # choose hosts and sets; default source is zenkoding/skillset@main
+skillset install --dry-run    # preview the saved selection
+skillset install --auto-apply # install the saved selection
 ```
 
-`init` takes a source: a git URL or `owner/repo`, with an optional `@ref` (a branch, a tag or a full commit hash), or a local directory. It writes `~/.config/skillset/config.toml` with the source, hosts and sets, and warns when dcg is missing. `plan`, `apply` and `update` do not read the source yet: they install from the release pin or `--catalog`.
+`init` takes a Git URL or `owner/repo` with an optional `@ref` (a branch, tag or full commit hash). It also accepts a local directory containing `config/`. It saves the source, hosts and sets in `~/.config/skillset/config.toml`. Use `skillset install` to pick a different set selection, or pass `--set` and `--host` to supply choices directly.
 
-`skillset update --ref <tag>` switches back to an older release, and `--ref main` follows main.
-
-The dcg binary installs separately; `skillset apply` links each set's dcg packs into `~/.config/dcg/packs/`:
+The dcg binary is separate. Skillset installs the packs and config entries declared by the sets, but it does not install dcg itself:
 
 ```sh
 curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/destructive_command_guard/main/install.sh" | bash -s -- --no-configure --easy-mode
@@ -26,19 +22,17 @@ curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/destructive_comm
 
 ## How it works
 
-```
-~/.config/skillset/config.toml  (hosts + sets) ─┐
-~/.config/skillset/lock.toml    (pinned tag)  ──┼─> fetch this repo @tag -> ~/.cache/skillset/<tag>/
-                                                │
-chosen sets in dependency order + ~/.config/skillset/local/ (always last)
-  ├─ instructions: instructions.md + instructions.<host>.md -> ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, and pi's instructions file
-  └─ skills, hook scripts, dcg packs, output styles: symlinks into the cached catalog
-```
+`skillset install` reads the saved config, loads the selected sets and includes any sets they require. For Git sources, it records the resolved commit in `~/.config/skillset/skillset.lock.json` and reuses that commit on subsequent installs of the same source and ref. Local sources are read from disk on each run.
 
-- **Catalog**: the `config/` directory of this repo. `apply` and `update` fetch it at a release tag; the previous tag stays cached for rollback.
-- **Sets** are self-contained directories under `config/sets/<name>/`, each with a `set.toml` and a version.
-- **Local set**: personal additions go in `~/.config/skillset/local/`, in the same layout (`instructions.md`, `skills/local-<name>/`, optional `set.toml`), with real files rather than symlinks. It is applied last.
-- Without a saved config, every set is installed for both hosts.
+Run `skillset upgrade` to refresh a branch, advance a stable `vX.Y.Z` tag to the newest stable release, or pick up edits in a local source. A source pinned to a full commit stays fixed. To switch refs yourself, run `skillset init <source>@<ref>` and then install.
+
+Run `skillset doctor` to check for missing files, edits to installed files, or state left by an older installer. It reports what to fix without fetching or writing files. `skillset uninstall --dry-run` previews removal; `skillset uninstall` removes only the files, links and entries recorded in the lockfile and leaves edited files in place. If you have an older install, review and back up any personal additions before following the cleanup advice from `doctor`.
+
+### Repository scope
+
+Run `skillset init --repo <git-source>` to save a team setup in `skillset.toml` at the Git root. Local directory sources are supported only at home scope. Inside a repository with `skillset.toml`, `install`, `upgrade`, `doctor` and `uninstall` use repo scope by default. Pass `--home <dir>` to select a home install instead. Commit the repo config, `.skillset.lock.json` and the files it tracks so teammates get the same setup on a fresh checkout.
+
+`skillset setup` is separate from repo-scope install. With a home config in place, it adds first-time setup instructions to a repository's `AGENTS.md` or `CLAUDE.md`.
 
 ### Sets
 
@@ -106,27 +100,16 @@ A skill names only skills in its own set or a set it requires; a link into any o
 
 Each set's instructions say when to reach for its skills on their own: events and loop order only, since skill descriptions already say what each skill does. A skill a person runs by hand stays out of them.
 
-### What apply does
+### What install writes
 
-- Each skill directory is linked by its prefixed name into `~/.claude/skills`, and for Codex into `~/.codex/skills` and `~/.agents/skills`.
-- Instructions are rendered into the catalog's gitignored `build/` and linked from `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`.
-- On Claude, each set's hook scripts are linked into `~/.claude/hooks/` and its output styles into `~/.claude/output-styles/`. Each set's dcg packs are linked into `~/.config/dcg/packs/`.
-- `apply` does not yet register hooks or MCP servers, write Claude settings, or write the dcg config: sets declare them, and later releases install them as entries skillset owns. An existing `~/.claude/settings.json` is left as it is.
-- Links are recorded in `~/.local/state/skillset/installed-links.json`. Recorded links that are no longer wanted are removed, only when they point into the catalog. Anything else in the way is a clash: nothing changes and every clash is listed. A real `~/.claude/CLAUDE.md` is a clash too: move it aside and rerun.
-- `.docs/` is added once to git's global excludes file, so a `<repo>/.docs` link to a private project knowledge store is never committed.
+- Skillset copies each skill into `~/.agents/skills` and links it from `~/.claude/skills` if you selected Claude Code.
+- At home scope, merged instructions, hook scripts and dcg packs live under `~/.local/share/skillset`. At repo scope they live under `.agents/skillset`.
+- Skillset adds references to the merged instructions and registers supported hooks, MCP servers and dcg packs in the relevant host config. It preserves entries it does not own. Codex may ask you to trust hooks in `/hooks`.
+- If you edit a file skillset owns, install reports the change. Review the diff before using `--force` to replace it.
+- At home scope, skillset adds `.docs/` to Git's global excludes file so links to private project knowledge are not committed.
 
 ## Developing
 
-The Makefile is for local development. `make install` puts a binary built from this checkout on your Go bin path. Pass `--catalog` so it reads this checkout's `config/` instead of the pinned release: links point into the working tree and edits are live.
-
-```sh
-make install                                 # install the binary from this checkout
-skillset init "$PWD"                         # pick hosts and sets from this checkout
-skillset --catalog "$PWD/config" plan        # preview
-skillset --catalog "$PWD/config" apply       # install from the working tree
-skillset --catalog "$PWD/config" uninstall   # remove it (--dry-run to preview)
-make validate                                # lint, build, test, doc-rot guard
-make help                                    # everything else
-```
+Run `make repo-skills` to regenerate the checkout's committed skills, instructions and hook scripts from `config/`. It doesn't install into your home directory. To try the CLI against the working tree, see [local development](docs/contributing/local-dev.md) for a scratch-home workflow.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
