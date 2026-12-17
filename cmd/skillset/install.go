@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -90,6 +91,9 @@ Run skillset init before the first install.`,
 				}
 			}
 			opts.reportInstalled(cmd, p)
+			if !flags.autoApply && opts.isTTY(in) {
+				offerSetup(cmd, bufio.NewReader(in))
+			}
 			return nil
 		},
 	}
@@ -193,4 +197,10 @@ func confirm(prompt string, in io.Reader, out io.Writer) (bool, error) {
 	form := huh.NewForm(huh.NewGroup(huh.NewConfirm().Title(prompt).Value(&ok))).WithInput(in).WithOutput(out)
 	err := form.Run()
 	return ok, err
+}
+
+func confirmed(input *bufio.Reader) bool {
+	line, _ := input.ReadString('\n')
+	a := strings.ToLower(strings.TrimSpace(line))
+	return a == "y" || a == "yes"
 }
